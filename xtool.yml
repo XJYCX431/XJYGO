@@ -1,0 +1,4 @@
+version: 1
+bundleID: com.xjy.xjyground
+infoPath: Support/Info.plist
+iconPath: Support/AppIcon.png
