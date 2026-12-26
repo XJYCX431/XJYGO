@@ -1,0 +1,57 @@
+name: 编译 iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 编译 iOS (arm64)
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          swift build -c release \
+            --triple arm64-apple-ios \
+            -Xswiftc "-sdk" -Xswiftc "$SDK"
+
+      - name: 组装 App 并 ad-hoc 签名
+        run: |
+          APP="Payload/XJYGround.app"
+          rm -rf Payload
+          mkdir -p "$APP"
+
+          BIN="$(find .build -type f -name XJYGround -path '*release*' | head -1)"
+          echo "可执行文件: $BIN"
+          if [ -z "$BIN" ]; then echo "未找到可执行文件"; exit 1; fi
+          cp "$BIN" "$APP/XJYGround"
+          chmod +x "$APP/XJYGround"
+
+          cp Support/Info.plist "$APP/Info.plist"
+          printf 'APPL????' > "$APP/PkgInfo"
+
+          BUNDLE="$(find .build -type d -name '*.bundle' | head -1)"
+          if [ -n "$BUNDLE" ]; then
+            echo "资源包: $BUNDLE"
+            cp -R "$BUNDLE" "$APP/"
+          fi
+
+          codesign --force --sign - "$APP"
+          echo "组装完成:"
+          ls -la "$APP"
+
+      - name: 打包 IPA
+        run: |
+          zip -qry XJYGround.ipa Payload
+          ls -lh XJYGround.ipa
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: XJYGround-iOS
+          path: XJYGround.ipa
+          retention-days: 30
