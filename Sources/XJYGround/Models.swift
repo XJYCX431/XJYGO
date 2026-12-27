@@ -20,6 +20,8 @@ struct Telemetry: Equatable {
     var alt: Double?
     var speed: Double?
     var heading: Double?
+    var pitch: Double?
+    var roll: Double?
     var sats: Int?
     var fix: Int?
     var hdop: Double?

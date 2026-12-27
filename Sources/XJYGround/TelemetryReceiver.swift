@@ -14,11 +14,32 @@ final class TelemetryReceiver: ObservableObject {
     private var source: DispatchSourceRead?
     private var fd: Int32 = -1
     private var port: UInt16 = 14550
+    private var targetHost: String = "192.168.4.1"
     private var parser = MavlinkParser()
 
-    func start(port: UInt16 = 14550) {
+    func start(host: String = "192.168.4.1", port: UInt16 = 14550) {
         queue.async { [weak self] in
+            self?.targetHost = host
             self?.startLocked(port: port)
+        }
+    }
+
+    /// 通过临时 UDP socket 把 MAVLink 指令发到 飞行器/ESP32 的遥测端口（与遥测同端口，双向通信）
+    func send(_ frame: Data) {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            let s = socket(AF_INET, SOCK_DGRAM, 0)
+            if s < 0 { return }
+            defer { Darwin.close(s) }
+            guard var addr = SocketSupport.makeTCPAddress(host: self.targetHost, port: self.port) else { return }
+            let len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = frame.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) -> Int in
+                withUnsafePointer(to: &addr) { ap in
+                    ap.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        sendto(s, ptr.baseAddress, frame.count, 0, sa, len)
+                    }
+                }
+            }
         }
     }
 
