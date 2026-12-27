@@ -1,5 +1,19 @@
 # 小涵图传 iOS 地面站（SwiftUI / SwiftPM）
 
+> ## ⚠️ 当前状态：存在 Bug（2026-12-27）
+>
+> **图传画面可以出来，但遥测读不出来。**
+>
+> - ✅ 图传：GoPro HLS（`amba.m3u8`）与 ESP32 中继的 MPEG-TS（UDP 5600）都能显示画面
+> - ❌ 姿态：roll / pitch / yaw 一直是空值，姿态球不动
+> - ❌ 电压 / 电量 / GPS / 地速 / 高度：全部读不到
+> - ❌ **MAVLink 数据读不出来**：手机连上了中继，但收不到或解析不了 MAVLink 遥测
+>
+> 根因尚未定位，正在排查。App 内已加自检：HUD 底部会显示 `遥测 -- 0 包` / `遥测 -- N 包 0 帧` / `遥测 -- N 帧 · msgX`，
+> 分别对应「网络没通」「端口或帧格式不对」「帧收到了但消息对不上」。
+>
+> 结论先写在这里，避免被当成"已经能用"的成品。
+
 用 DJI GO 4 提取的旧素材（状态栏/电池/GPS/信号/按钮图）做的 iOS 地面站，界面类似 DJI GO。手机连 ESP32 中继，收图传画面 + MAVLink 遥测，并对图传模块下发拍照/录像等控制。
 
 ## 已实现
@@ -73,3 +87,11 @@ xtool dev build --ipa             # 生成未签名 IPA
 - 这个 demo **没有做摇杆控制**，也不要在桨还装着的时候开控制。
 - 图传/控制端口与设备端一致；如果 ESP32 中继换端口，改 `VideoReceiver.swift` / `FydControl.swift` 里的端口常量即可。
 - App 图标用素材里的摄像头图案重画了一个，没有用 DJI logo。
+
+
+## 仓库结构
+
+- 仓库根目录：**SwiftUI / SwiftPM 版**（`Package.swift`、`Sources/`），用于 xtool 在 Linux/CI 上编译
+- `XJYGround-iOS-UIKit/`：**UIKit 版 Xcode 工程**（Xcode 11.3 / iOS 13.3 SDK / Swift 5.1），
+  含 GoPro HLS 双内核、ESP32 中继 MPEG-TS（UDP 5600）、MAVLink 遥测 + 自检计数、Bing 小地图
+  - 该目录的 `README.md`、`编译说明.md`、`F1Link固件对接说明.md` 是这一版自己的文档

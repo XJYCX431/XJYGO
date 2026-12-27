@@ -1,0 +1,763 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 50;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7A00000000000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000001 /* AppDelegate.swift */; };
+		7A00000000000000000000002 /* AttitudeBallUIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000002 /* AttitudeBallUIView.swift */; };
+		7A00000000000000000000003 /* BingMiniMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000003 /* BingMiniMapView.swift */; };
+		7A00000000000000000000004 /* F1LinkVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000004 /* F1LinkVideoView.swift */; };
+		7A00000000000000000000005 /* FlyViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000005 /* FlyViewController.swift */; };
+		7A00000000000000000000006 /* FydControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000006 /* FydControl.swift */; };
+		7A00000000000000000000007 /* GoProVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000007 /* GoProVideoView.swift */; };
+		7A00000000000000000000008 /* GoproHLSPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000008 /* GoproHLSPlayer.swift */; };
+		7A00000000000000000000009 /* MavlinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000009 /* MavlinkParser.swift */; };
+		7A0000000000000000000000A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000A /* Models.swift */; };
+		7A0000000000000000000000B /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000B /* Prefs.swift */; };
+		7A0000000000000000000000C /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000C /* SettingsViewController.swift */; };
+		7A0000000000000000000000D /* SocketSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000D /* SocketSupport.swift */; };
+		7A0000000000000000000000E /* SoundFX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000E /* SoundFX.swift */; };
+		7A0000000000000000000000F /* TSDemuxer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000F /* TSDemuxer.swift */; };
+		7A00000000000000000000010 /* TelemetryReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000010 /* TelemetryReceiver.swift */; };
+		7A00000000000000000000011 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000011 /* Theme.swift */; };
+		7A00000000000000000000012 /* VideoReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000012 /* VideoReceiver.swift */; };
+		7A00000000000000000000013 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000013 /* Widgets.swift */; };
+		7B00000000000000000000001 /* ae_box.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000001 /* ae_box.png */; };
+		7B00000000000000000000002 /* att_ball.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000002 /* att_ball.png */; };
+		7B00000000000000000000003 /* fmd_camera_icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000003 /* fmd_camera_icon.png */; };
+		7B00000000000000000000004 /* fmd_osd_battery1_low.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000004 /* fmd_osd_battery1_low.png */; };
+		7B00000000000000000000005 /* fmd_osd_battery_dangerous.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000005 /* fmd_osd_battery_dangerous.png */; };
+		7B00000000000000000000006 /* fmd_osd_battery_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000006 /* fmd_osd_battery_nor.png */; };
+		7B00000000000000000000007 /* fmd_osd_gps.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000007 /* fmd_osd_gps.png */; };
+		7B00000000000000000000008 /* fmd_osd_rc.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000008 /* fmd_osd_rc.png */; };
+		7B00000000000000000000009 /* fmd_osd_signal_level_0.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000009 /* fmd_osd_signal_level_0.png */; };
+		7B0000000000000000000000A /* fmd_osd_signal_level_1.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000A /* fmd_osd_signal_level_1.png */; };
+		7B0000000000000000000000B /* fmd_osd_signal_level_2.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000B /* fmd_osd_signal_level_2.png */; };
+		7B0000000000000000000000C /* fmd_osd_signal_level_3.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000C /* fmd_osd_signal_level_3.png */; };
+		7B0000000000000000000000D /* fmd_osd_signal_level_4.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000D /* fmd_osd_signal_level_4.png */; };
+		7B0000000000000000000000E /* fmd_osd_signal_level_5.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000E /* fmd_osd_signal_level_5.png */; };
+		7B0000000000000000000000F /* fpv_topbar_battery_dangerous.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000000F /* fpv_topbar_battery_dangerous.png */; };
+		7B00000000000000000000010 /* fpv_topbar_battery_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000010 /* fpv_topbar_battery_nor.png */; };
+		7B00000000000000000000011 /* fpv_topbar_gps_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000011 /* fpv_topbar_gps_nor.png */; };
+		7B00000000000000000000012 /* fpv_topbar_hd_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000012 /* fpv_topbar_hd_nor.png */; };
+		7B00000000000000000000013 /* fpv_topbar_mode_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000013 /* fpv_topbar_mode_nor.png */; };
+		7B00000000000000000000014 /* fpv_topbar_remote_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000014 /* fpv_topbar_remote_nor.png */; };
+		7B00000000000000000000015 /* fpv_topbar_signal_level_0.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000015 /* fpv_topbar_signal_level_0.png */; };
+		7B00000000000000000000016 /* fpv_topbar_signal_level_1.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000016 /* fpv_topbar_signal_level_1.png */; };
+		7B00000000000000000000017 /* fpv_topbar_signal_level_2.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000017 /* fpv_topbar_signal_level_2.png */; };
+		7B00000000000000000000018 /* fpv_topbar_signal_level_3.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000018 /* fpv_topbar_signal_level_3.png */; };
+		7B00000000000000000000019 /* fpv_topbar_signal_level_4.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000019 /* fpv_topbar_signal_level_4.png */; };
+		7B0000000000000000000001A /* fpv_topbar_signal_level_5.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001A /* fpv_topbar_signal_level_5.png */; };
+		7B0000000000000000000001B /* fpv_topbar_visual_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001B /* fpv_topbar_visual_nor.png */; };
+		7B0000000000000000000001C /* fpv_topbar_wifi_level_5.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001C /* fpv_topbar_wifi_level_5.png */; };
+		7B0000000000000000000001D /* ic_adj.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001D /* ic_adj.png */; };
+		7B0000000000000000000001E /* ic_cam_switch.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001E /* ic_cam_switch.png */; };
+		7B0000000000000000000001F /* ic_fullscreen.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000001F /* ic_fullscreen.png */; };
+		7B00000000000000000000020 /* ic_fullscreen_bottombar_playback.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000020 /* ic_fullscreen_bottombar_playback.png */; };
+		7B00000000000000000000021 /* ic_fullscreen_bottombar_setting.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000021 /* ic_fullscreen_bottombar_setting.png */; };
+		7B00000000000000000000022 /* ic_fullscreen_topbar_electric.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000022 /* ic_fullscreen_topbar_electric.png */; };
+		7B00000000000000000000023 /* ic_fullscreen_topbar_rc.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000023 /* ic_fullscreen_topbar_rc.png */; };
+		7B00000000000000000000024 /* ic_layers.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000024 /* ic_layers.png */; };
+		7B00000000000000000000025 /* ic_locate.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000025 /* ic_locate.png */; };
+		7B00000000000000000000026 /* ic_rth.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000026 /* ic_rth.png */; };
+		7B00000000000000000000027 /* ic_takeoff.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000027 /* ic_takeoff.png */; };
+		7B00000000000000000000028 /* ic_time.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000028 /* ic_time.png */; };
+		7B00000000000000000000029 /* ic_turn_back_off.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000029 /* ic_turn_back_off.png */; };
+		7B0000000000000000000002A /* ic_turn_back_on.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002A /* ic_turn_back_on.png */; };
+		7B0000000000000000000002B /* joystick_disable_btn.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002B /* joystick_disable_btn.png */; };
+		7B0000000000000000000002C /* joystick_enable_btn.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002C /* joystick_enable_btn.png */; };
+		7B0000000000000000000002D /* leftmenu_reset_nor.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002D /* leftmenu_reset_nor.png */; };
+		7B0000000000000000000002E /* mapbox_compass_icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002E /* mapbox_compass_icon.png */; };
+		7B0000000000000000000002F /* mini_map.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000002F /* mini_map.png */; };
+		7B00000000000000000000030 /* navigation_timelapse_render_fail.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000030 /* navigation_timelapse_render_fail.mp3 */; };
+		7B00000000000000000000031 /* navigation_timelapse_render_success.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000031 /* navigation_timelapse_render_success.mp3 */; };
+		7B00000000000000000000032 /* navigation_tomatovision_tips_multitrack_target_lost.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000032 /* navigation_tomatovision_tips_multitrack_target_lost.mp3 */; };
+		7B00000000000000000000033 /* sfx_click.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000033 /* sfx_click.wav */; };
+		7B00000000000000000000034 /* sfx_confirm.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000034 /* sfx_confirm.wav */; };
+		7B00000000000000000000035 /* sfx_connect.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000035 /* sfx_connect.wav */; };
+		7B00000000000000000000036 /* sfx_disconnect.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000036 /* sfx_disconnect.wav */; };
+		7B00000000000000000000037 /* sfx_popup.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000037 /* sfx_popup.wav */; };
+		7B00000000000000000000038 /* sfx_shutter.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000038 /* sfx_shutter.wav */; };
+		7B00000000000000000000039 /* sfx_warn.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000039 /* sfx_warn.wav */; };
+		7B0000000000000000000003A /* tab_bg.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003A /* tab_bg.png */; };
+		7B0000000000000000000003B /* tips_voice_atti_mode.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003B /* tips_voice_atti_mode.mp3 */; };
+		7B0000000000000000000003C /* tips_voice_battery_error.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003C /* tips_voice_battery_error.mp3 */; };
+		7B0000000000000000000003D /* tips_voice_battery_overheating.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003D /* tips_voice_battery_overheating.mp3 */; };
+		7B0000000000000000000003E /* tips_voice_collision_with_auth_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003E /* tips_voice_collision_with_auth_area.mp3 */; };
+		7B0000000000000000000003F /* tips_voice_collision_with_flysafe_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000003F /* tips_voice_collision_with_flysafe_area.mp3 */; };
+		7B00000000000000000000040 /* tips_voice_collision_with_limit_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000040 /* tips_voice_collision_with_limit_area.mp3 */; };
+		7B00000000000000000000041 /* tips_voice_collision_with_limit_height_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000041 /* tips_voice_collision_with_limit_height_area.mp3 */; };
+		7B00000000000000000000042 /* tips_voice_collision_with_special_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000042 /* tips_voice_collision_with_special_area.mp3 */; };
+		7B00000000000000000000043 /* tips_voice_compass_error.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000043 /* tips_voice_compass_error.mp3 */; };
+		7B00000000000000000000044 /* tips_voice_countdown_one.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000044 /* tips_voice_countdown_one.mp3 */; };
+		7B00000000000000000000045 /* tips_voice_countdown_three.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000045 /* tips_voice_countdown_three.mp3 */; };
+		7B00000000000000000000046 /* tips_voice_countdown_two.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000046 /* tips_voice_countdown_two.mp3 */; };
+		7B00000000000000000000047 /* tips_voice_disconnect_gohome.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000047 /* tips_voice_disconnect_gohome.mp3 */; };
+		7B00000000000000000000048 /* tips_voice_distance_limit.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000048 /* tips_voice_distance_limit.mp3 */; };
+		7B00000000000000000000049 /* tips_voice_falisafe.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000049 /* tips_voice_falisafe.mp3 */; };
+		7B0000000000000000000004A /* tips_voice_gimbal_limit.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004A /* tips_voice_gimbal_limit.mp3 */; };
+		7B0000000000000000000004B /* tips_voice_gohome.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004B /* tips_voice_gohome.mp3 */; };
+		7B0000000000000000000004C /* tips_voice_height_limit.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004C /* tips_voice_height_limit.mp3 */; };
+		7B0000000000000000000004D /* tips_voice_home_point_is_update.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004D /* tips_voice_home_point_is_update.mp3 */; };
+		7B0000000000000000000004E /* tips_voice_hyperlapse_back_to_first.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004E /* tips_voice_hyperlapse_back_to_first.mp3 */; };
+		7B0000000000000000000004F /* tips_voice_hyperlapse_will_finish.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000004F /* tips_voice_hyperlapse_will_finish.mp3 */; };
+		7B00000000000000000000050 /* tips_voice_in_limit_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000050 /* tips_voice_in_limit_area.mp3 */; };
+		7B00000000000000000000051 /* tips_voice_landing.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000051 /* tips_voice_landing.mp3 */; };
+		7B00000000000000000000052 /* tips_voice_low_power.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000052 /* tips_voice_low_power.mp3 */; };
+		7B00000000000000000000053 /* tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000053 /* tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3 */; };
+		7B00000000000000000000054 /* tips_voice_navigation_selfie_face_detection_takeoff_success.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000054 /* tips_voice_navigation_selfie_face_detection_takeoff_success.mp3 */; };
+		7B00000000000000000000055 /* tips_voice_navigation_selfie_gesture_gohome.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000055 /* tips_voice_navigation_selfie_gesture_gohome.mp3 */; };
+		7B00000000000000000000056 /* tips_voice_navigation_selfie_gesture_moving.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000056 /* tips_voice_navigation_selfie_gesture_moving.mp3 */; };
+		7B00000000000000000000057 /* tips_voice_near_limit_area.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000057 /* tips_voice_near_limit_area.mp3 */; };
+		7B00000000000000000000058 /* tips_voice_no_signal.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000058 /* tips_voice_no_signal.mp3 */; };
+		7B00000000000000000000059 /* tips_voice_pgps_mode.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000059 /* tips_voice_pgps_mode.mp3 */; };
+		7B0000000000000000000005A /* tips_voice_sdcard_error.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005A /* tips_voice_sdcard_error.mp3 */; };
+		7B0000000000000000000005B /* tips_voice_sdcard_full.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005B /* tips_voice_sdcard_full.mp3 */; };
+		7B0000000000000000000005C /* tips_voice_selfie_tracking.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005C /* tips_voice_selfie_tracking.mp3 */; };
+		7B0000000000000000000005D /* tips_voice_seriou_low_power.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005D /* tips_voice_seriou_low_power.mp3 */; };
+		7B0000000000000000000005E /* tips_voice_smart_low_battery.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005E /* tips_voice_smart_low_battery.mp3 */; };
+		7B0000000000000000000005F /* tips_voice_smart_seriou_low_battery.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B0000000000000000000005F /* tips_voice_smart_seriou_low_battery.mp3 */; };
+		7B00000000000000000000060 /* tips_voice_start_cdl.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000060 /* tips_voice_start_cdl.mp3 */; };
+		7B00000000000000000000061 /* tips_voice_stop_gohome.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000061 /* tips_voice_stop_gohome.mp3 */; };
+		7B00000000000000000000062 /* tips_voice_stop_landing.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000062 /* tips_voice_stop_landing.mp3 */; };
+		7B00000000000000000000063 /* tips_voice_takeoff.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000063 /* tips_voice_takeoff.mp3 */; };
+		7B00000000000000000000064 /* tips_voice_tripod_fold.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000064 /* tips_voice_tripod_fold.mp3 */; };
+		7B00000000000000000000065 /* tips_voice_tripod_unfold.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000065 /* tips_voice_tripod_unfold.mp3 */; };
+		7B00000000000000000000066 /* tips_voice_vision_work.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000066 /* tips_voice_vision_work.mp3 */; };
+		7B00000000000000000000067 /* tips_voice_welcome_to_use_inspire.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000067 /* tips_voice_welcome_to_use_inspire.mp3 */; };
+		7B00000000000000000000068 /* tips_voice_write_uuid_failed_fly_limit.aac in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000068 /* tips_voice_write_uuid_failed_fly_limit.aac */; };
+		7C00000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6C00000000000000000000001 /* Assets.xcassets */; };
+		7C00000000000000000000002 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6C00000000000000000000002 /* LaunchScreen.storyboard */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		3B0000000000000000000007 /* XJYGround.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XJYGround.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6A00000000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		6A00000000000000000000002 /* AttitudeBallUIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttitudeBallUIView.swift; sourceTree = "<group>"; };
+		6A00000000000000000000003 /* BingMiniMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BingMiniMapView.swift; sourceTree = "<group>"; };
+		6A00000000000000000000004 /* F1LinkVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = F1LinkVideoView.swift; sourceTree = "<group>"; };
+		6A00000000000000000000005 /* FlyViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyViewController.swift; sourceTree = "<group>"; };
+		6A00000000000000000000006 /* FydControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FydControl.swift; sourceTree = "<group>"; };
+		6A00000000000000000000007 /* GoProVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoProVideoView.swift; sourceTree = "<group>"; };
+		6A00000000000000000000008 /* GoproHLSPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoproHLSPlayer.swift; sourceTree = "<group>"; };
+		6A00000000000000000000009 /* MavlinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MavlinkParser.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000B /* Prefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prefs.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000C /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000D /* SocketSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocketSupport.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000E /* SoundFX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundFX.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000F /* TSDemuxer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TSDemuxer.swift; sourceTree = "<group>"; };
+		6A00000000000000000000010 /* TelemetryReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryReceiver.swift; sourceTree = "<group>"; };
+		6A00000000000000000000011 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		6A00000000000000000000012 /* VideoReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReceiver.swift; sourceTree = "<group>"; };
+		6A00000000000000000000013 /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
+		6B00000000000000000000001 /* ae_box.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ae_box.png; sourceTree = "<group>"; };
+		6B00000000000000000000002 /* att_ball.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = att_ball.png; sourceTree = "<group>"; };
+		6B00000000000000000000003 /* fmd_camera_icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_camera_icon.png; sourceTree = "<group>"; };
+		6B00000000000000000000004 /* fmd_osd_battery1_low.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_battery1_low.png; sourceTree = "<group>"; };
+		6B00000000000000000000005 /* fmd_osd_battery_dangerous.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_battery_dangerous.png; sourceTree = "<group>"; };
+		6B00000000000000000000006 /* fmd_osd_battery_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_battery_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000007 /* fmd_osd_gps.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_gps.png; sourceTree = "<group>"; };
+		6B00000000000000000000008 /* fmd_osd_rc.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_rc.png; sourceTree = "<group>"; };
+		6B00000000000000000000009 /* fmd_osd_signal_level_0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_0.png; sourceTree = "<group>"; };
+		6B0000000000000000000000A /* fmd_osd_signal_level_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_1.png; sourceTree = "<group>"; };
+		6B0000000000000000000000B /* fmd_osd_signal_level_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_2.png; sourceTree = "<group>"; };
+		6B0000000000000000000000C /* fmd_osd_signal_level_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_3.png; sourceTree = "<group>"; };
+		6B0000000000000000000000D /* fmd_osd_signal_level_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_4.png; sourceTree = "<group>"; };
+		6B0000000000000000000000E /* fmd_osd_signal_level_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_osd_signal_level_5.png; sourceTree = "<group>"; };
+		6B0000000000000000000000F /* fpv_topbar_battery_dangerous.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_battery_dangerous.png; sourceTree = "<group>"; };
+		6B00000000000000000000010 /* fpv_topbar_battery_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_battery_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000011 /* fpv_topbar_gps_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_gps_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000012 /* fpv_topbar_hd_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_hd_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000013 /* fpv_topbar_mode_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_mode_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000014 /* fpv_topbar_remote_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_remote_nor.png; sourceTree = "<group>"; };
+		6B00000000000000000000015 /* fpv_topbar_signal_level_0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_0.png; sourceTree = "<group>"; };
+		6B00000000000000000000016 /* fpv_topbar_signal_level_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_1.png; sourceTree = "<group>"; };
+		6B00000000000000000000017 /* fpv_topbar_signal_level_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_2.png; sourceTree = "<group>"; };
+		6B00000000000000000000018 /* fpv_topbar_signal_level_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_3.png; sourceTree = "<group>"; };
+		6B00000000000000000000019 /* fpv_topbar_signal_level_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_4.png; sourceTree = "<group>"; };
+		6B0000000000000000000001A /* fpv_topbar_signal_level_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_signal_level_5.png; sourceTree = "<group>"; };
+		6B0000000000000000000001B /* fpv_topbar_visual_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_visual_nor.png; sourceTree = "<group>"; };
+		6B0000000000000000000001C /* fpv_topbar_wifi_level_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fpv_topbar_wifi_level_5.png; sourceTree = "<group>"; };
+		6B0000000000000000000001D /* ic_adj.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_adj.png; sourceTree = "<group>"; };
+		6B0000000000000000000001E /* ic_cam_switch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_cam_switch.png; sourceTree = "<group>"; };
+		6B0000000000000000000001F /* ic_fullscreen.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_fullscreen.png; sourceTree = "<group>"; };
+		6B00000000000000000000020 /* ic_fullscreen_bottombar_playback.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_fullscreen_bottombar_playback.png; sourceTree = "<group>"; };
+		6B00000000000000000000021 /* ic_fullscreen_bottombar_setting.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_fullscreen_bottombar_setting.png; sourceTree = "<group>"; };
+		6B00000000000000000000022 /* ic_fullscreen_topbar_electric.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_fullscreen_topbar_electric.png; sourceTree = "<group>"; };
+		6B00000000000000000000023 /* ic_fullscreen_topbar_rc.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_fullscreen_topbar_rc.png; sourceTree = "<group>"; };
+		6B00000000000000000000024 /* ic_layers.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_layers.png; sourceTree = "<group>"; };
+		6B00000000000000000000025 /* ic_locate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_locate.png; sourceTree = "<group>"; };
+		6B00000000000000000000026 /* ic_rth.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_rth.png; sourceTree = "<group>"; };
+		6B00000000000000000000027 /* ic_takeoff.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_takeoff.png; sourceTree = "<group>"; };
+		6B00000000000000000000028 /* ic_time.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_time.png; sourceTree = "<group>"; };
+		6B00000000000000000000029 /* ic_turn_back_off.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_turn_back_off.png; sourceTree = "<group>"; };
+		6B0000000000000000000002A /* ic_turn_back_on.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ic_turn_back_on.png; sourceTree = "<group>"; };
+		6B0000000000000000000002B /* joystick_disable_btn.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = joystick_disable_btn.png; sourceTree = "<group>"; };
+		6B0000000000000000000002C /* joystick_enable_btn.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = joystick_enable_btn.png; sourceTree = "<group>"; };
+		6B0000000000000000000002D /* leftmenu_reset_nor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = leftmenu_reset_nor.png; sourceTree = "<group>"; };
+		6B0000000000000000000002E /* mapbox_compass_icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mapbox_compass_icon.png; sourceTree = "<group>"; };
+		6B0000000000000000000002F /* mini_map.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mini_map.png; sourceTree = "<group>"; };
+		6B00000000000000000000030 /* navigation_timelapse_render_fail.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = navigation_timelapse_render_fail.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000031 /* navigation_timelapse_render_success.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = navigation_timelapse_render_success.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000032 /* navigation_tomatovision_tips_multitrack_target_lost.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = navigation_tomatovision_tips_multitrack_target_lost.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000033 /* sfx_click.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_click.wav; sourceTree = "<group>"; };
+		6B00000000000000000000034 /* sfx_confirm.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_confirm.wav; sourceTree = "<group>"; };
+		6B00000000000000000000035 /* sfx_connect.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_connect.wav; sourceTree = "<group>"; };
+		6B00000000000000000000036 /* sfx_disconnect.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_disconnect.wav; sourceTree = "<group>"; };
+		6B00000000000000000000037 /* sfx_popup.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_popup.wav; sourceTree = "<group>"; };
+		6B00000000000000000000038 /* sfx_shutter.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_shutter.wav; sourceTree = "<group>"; };
+		6B00000000000000000000039 /* sfx_warn.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_warn.wav; sourceTree = "<group>"; };
+		6B0000000000000000000003A /* tab_bg.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = tab_bg.png; sourceTree = "<group>"; };
+		6B0000000000000000000003B /* tips_voice_atti_mode.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_atti_mode.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000003C /* tips_voice_battery_error.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_battery_error.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000003D /* tips_voice_battery_overheating.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_battery_overheating.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000003E /* tips_voice_collision_with_auth_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_collision_with_auth_area.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000003F /* tips_voice_collision_with_flysafe_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_collision_with_flysafe_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000040 /* tips_voice_collision_with_limit_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_collision_with_limit_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000041 /* tips_voice_collision_with_limit_height_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_collision_with_limit_height_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000042 /* tips_voice_collision_with_special_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_collision_with_special_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000043 /* tips_voice_compass_error.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_compass_error.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000044 /* tips_voice_countdown_one.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_countdown_one.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000045 /* tips_voice_countdown_three.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_countdown_three.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000046 /* tips_voice_countdown_two.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_countdown_two.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000047 /* tips_voice_disconnect_gohome.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_disconnect_gohome.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000048 /* tips_voice_distance_limit.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_distance_limit.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000049 /* tips_voice_falisafe.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_falisafe.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004A /* tips_voice_gimbal_limit.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_gimbal_limit.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004B /* tips_voice_gohome.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_gohome.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004C /* tips_voice_height_limit.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_height_limit.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004D /* tips_voice_home_point_is_update.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_home_point_is_update.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004E /* tips_voice_hyperlapse_back_to_first.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_hyperlapse_back_to_first.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000004F /* tips_voice_hyperlapse_will_finish.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_hyperlapse_will_finish.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000050 /* tips_voice_in_limit_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_in_limit_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000051 /* tips_voice_landing.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_landing.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000052 /* tips_voice_low_power.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_low_power.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000053 /* tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000054 /* tips_voice_navigation_selfie_face_detection_takeoff_success.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_navigation_selfie_face_detection_takeoff_success.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000055 /* tips_voice_navigation_selfie_gesture_gohome.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_navigation_selfie_gesture_gohome.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000056 /* tips_voice_navigation_selfie_gesture_moving.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_navigation_selfie_gesture_moving.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000057 /* tips_voice_near_limit_area.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_near_limit_area.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000058 /* tips_voice_no_signal.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_no_signal.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000059 /* tips_voice_pgps_mode.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_pgps_mode.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005A /* tips_voice_sdcard_error.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_sdcard_error.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005B /* tips_voice_sdcard_full.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_sdcard_full.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005C /* tips_voice_selfie_tracking.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_selfie_tracking.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005D /* tips_voice_seriou_low_power.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_seriou_low_power.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005E /* tips_voice_smart_low_battery.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_smart_low_battery.mp3; sourceTree = "<group>"; };
+		6B0000000000000000000005F /* tips_voice_smart_seriou_low_battery.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_smart_seriou_low_battery.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000060 /* tips_voice_start_cdl.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_start_cdl.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000061 /* tips_voice_stop_gohome.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_stop_gohome.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000062 /* tips_voice_stop_landing.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_stop_landing.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000063 /* tips_voice_takeoff.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_takeoff.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000064 /* tips_voice_tripod_fold.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_tripod_fold.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000065 /* tips_voice_tripod_unfold.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_tripod_unfold.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000066 /* tips_voice_vision_work.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_vision_work.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000067 /* tips_voice_welcome_to_use_inspire.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = tips_voice_welcome_to_use_inspire.mp3; sourceTree = "<group>"; };
+		6B00000000000000000000068 /* tips_voice_write_uuid_failed_fly_limit.aac */ = {isa = PBXFileReference; lastKnownFileType = audio.aac; path = tips_voice_write_uuid_failed_fly_limit.aac; sourceTree = "<group>"; };
+		6C00000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6C00000000000000000000002 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		6D0000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4B0000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2A0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				2E0000000000000000000003 /* XJYGround */,
+				2D0000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2E0000000000000000000003 /* XJYGround */ = {
+			isa = PBXGroup;
+			children = (
+				6A00000000000000000000001 /* AppDelegate.swift */,
+				6A00000000000000000000002 /* AttitudeBallUIView.swift */,
+				6A00000000000000000000003 /* BingMiniMapView.swift */,
+				6A00000000000000000000004 /* F1LinkVideoView.swift */,
+				6A00000000000000000000005 /* FlyViewController.swift */,
+				6A00000000000000000000006 /* FydControl.swift */,
+				6A00000000000000000000007 /* GoProVideoView.swift */,
+				6A00000000000000000000008 /* GoproHLSPlayer.swift */,
+				6A00000000000000000000009 /* MavlinkParser.swift */,
+				6A0000000000000000000000A /* Models.swift */,
+				6A0000000000000000000000B /* Prefs.swift */,
+				6A0000000000000000000000C /* SettingsViewController.swift */,
+				6A0000000000000000000000D /* SocketSupport.swift */,
+				6A0000000000000000000000E /* SoundFX.swift */,
+				6A0000000000000000000000F /* TSDemuxer.swift */,
+				6A00000000000000000000010 /* TelemetryReceiver.swift */,
+				6A00000000000000000000011 /* Theme.swift */,
+				6A00000000000000000000012 /* VideoReceiver.swift */,
+				6A00000000000000000000013 /* Widgets.swift */,
+				6D0000000000000000000001 /* Info.plist */,
+				6C00000000000000000000002 /* LaunchScreen.storyboard */,
+				6C00000000000000000000001 /* Assets.xcassets */,
+				2F0000000000000000000004 /* Resources */,
+			);
+			path = XJYGround;
+			sourceTree = "<group>";
+		};
+		2F0000000000000000000004 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6B00000000000000000000001 /* ae_box.png */,
+				6B00000000000000000000002 /* att_ball.png */,
+				6B00000000000000000000003 /* fmd_camera_icon.png */,
+				6B00000000000000000000004 /* fmd_osd_battery1_low.png */,
+				6B00000000000000000000005 /* fmd_osd_battery_dangerous.png */,
+				6B00000000000000000000006 /* fmd_osd_battery_nor.png */,
+				6B00000000000000000000007 /* fmd_osd_gps.png */,
+				6B00000000000000000000008 /* fmd_osd_rc.png */,
+				6B00000000000000000000009 /* fmd_osd_signal_level_0.png */,
+				6B0000000000000000000000A /* fmd_osd_signal_level_1.png */,
+				6B0000000000000000000000B /* fmd_osd_signal_level_2.png */,
+				6B0000000000000000000000C /* fmd_osd_signal_level_3.png */,
+				6B0000000000000000000000D /* fmd_osd_signal_level_4.png */,
+				6B0000000000000000000000E /* fmd_osd_signal_level_5.png */,
+				6B0000000000000000000000F /* fpv_topbar_battery_dangerous.png */,
+				6B00000000000000000000010 /* fpv_topbar_battery_nor.png */,
+				6B00000000000000000000011 /* fpv_topbar_gps_nor.png */,
+				6B00000000000000000000012 /* fpv_topbar_hd_nor.png */,
+				6B00000000000000000000013 /* fpv_topbar_mode_nor.png */,
+				6B00000000000000000000014 /* fpv_topbar_remote_nor.png */,
+				6B00000000000000000000015 /* fpv_topbar_signal_level_0.png */,
+				6B00000000000000000000016 /* fpv_topbar_signal_level_1.png */,
+				6B00000000000000000000017 /* fpv_topbar_signal_level_2.png */,
+				6B00000000000000000000018 /* fpv_topbar_signal_level_3.png */,
+				6B00000000000000000000019 /* fpv_topbar_signal_level_4.png */,
+				6B0000000000000000000001A /* fpv_topbar_signal_level_5.png */,
+				6B0000000000000000000001B /* fpv_topbar_visual_nor.png */,
+				6B0000000000000000000001C /* fpv_topbar_wifi_level_5.png */,
+				6B0000000000000000000001D /* ic_adj.png */,
+				6B0000000000000000000001E /* ic_cam_switch.png */,
+				6B0000000000000000000001F /* ic_fullscreen.png */,
+				6B00000000000000000000020 /* ic_fullscreen_bottombar_playback.png */,
+				6B00000000000000000000021 /* ic_fullscreen_bottombar_setting.png */,
+				6B00000000000000000000022 /* ic_fullscreen_topbar_electric.png */,
+				6B00000000000000000000023 /* ic_fullscreen_topbar_rc.png */,
+				6B00000000000000000000024 /* ic_layers.png */,
+				6B00000000000000000000025 /* ic_locate.png */,
+				6B00000000000000000000026 /* ic_rth.png */,
+				6B00000000000000000000027 /* ic_takeoff.png */,
+				6B00000000000000000000028 /* ic_time.png */,
+				6B00000000000000000000029 /* ic_turn_back_off.png */,
+				6B0000000000000000000002A /* ic_turn_back_on.png */,
+				6B0000000000000000000002B /* joystick_disable_btn.png */,
+				6B0000000000000000000002C /* joystick_enable_btn.png */,
+				6B0000000000000000000002D /* leftmenu_reset_nor.png */,
+				6B0000000000000000000002E /* mapbox_compass_icon.png */,
+				6B0000000000000000000002F /* mini_map.png */,
+				6B00000000000000000000030 /* navigation_timelapse_render_fail.mp3 */,
+				6B00000000000000000000031 /* navigation_timelapse_render_success.mp3 */,
+				6B00000000000000000000032 /* navigation_tomatovision_tips_multitrack_target_lost.mp3 */,
+				6B00000000000000000000033 /* sfx_click.wav */,
+				6B00000000000000000000034 /* sfx_confirm.wav */,
+				6B00000000000000000000035 /* sfx_connect.wav */,
+				6B00000000000000000000036 /* sfx_disconnect.wav */,
+				6B00000000000000000000037 /* sfx_popup.wav */,
+				6B00000000000000000000038 /* sfx_shutter.wav */,
+				6B00000000000000000000039 /* sfx_warn.wav */,
+				6B0000000000000000000003A /* tab_bg.png */,
+				6B0000000000000000000003B /* tips_voice_atti_mode.mp3 */,
+				6B0000000000000000000003C /* tips_voice_battery_error.mp3 */,
+				6B0000000000000000000003D /* tips_voice_battery_overheating.mp3 */,
+				6B0000000000000000000003E /* tips_voice_collision_with_auth_area.mp3 */,
+				6B0000000000000000000003F /* tips_voice_collision_with_flysafe_area.mp3 */,
+				6B00000000000000000000040 /* tips_voice_collision_with_limit_area.mp3 */,
+				6B00000000000000000000041 /* tips_voice_collision_with_limit_height_area.mp3 */,
+				6B00000000000000000000042 /* tips_voice_collision_with_special_area.mp3 */,
+				6B00000000000000000000043 /* tips_voice_compass_error.mp3 */,
+				6B00000000000000000000044 /* tips_voice_countdown_one.mp3 */,
+				6B00000000000000000000045 /* tips_voice_countdown_three.mp3 */,
+				6B00000000000000000000046 /* tips_voice_countdown_two.mp3 */,
+				6B00000000000000000000047 /* tips_voice_disconnect_gohome.mp3 */,
+				6B00000000000000000000048 /* tips_voice_distance_limit.mp3 */,
+				6B00000000000000000000049 /* tips_voice_falisafe.mp3 */,
+				6B0000000000000000000004A /* tips_voice_gimbal_limit.mp3 */,
+				6B0000000000000000000004B /* tips_voice_gohome.mp3 */,
+				6B0000000000000000000004C /* tips_voice_height_limit.mp3 */,
+				6B0000000000000000000004D /* tips_voice_home_point_is_update.mp3 */,
+				6B0000000000000000000004E /* tips_voice_hyperlapse_back_to_first.mp3 */,
+				6B0000000000000000000004F /* tips_voice_hyperlapse_will_finish.mp3 */,
+				6B00000000000000000000050 /* tips_voice_in_limit_area.mp3 */,
+				6B00000000000000000000051 /* tips_voice_landing.mp3 */,
+				6B00000000000000000000052 /* tips_voice_low_power.mp3 */,
+				6B00000000000000000000053 /* tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3 */,
+				6B00000000000000000000054 /* tips_voice_navigation_selfie_face_detection_takeoff_success.mp3 */,
+				6B00000000000000000000055 /* tips_voice_navigation_selfie_gesture_gohome.mp3 */,
+				6B00000000000000000000056 /* tips_voice_navigation_selfie_gesture_moving.mp3 */,
+				6B00000000000000000000057 /* tips_voice_near_limit_area.mp3 */,
+				6B00000000000000000000058 /* tips_voice_no_signal.mp3 */,
+				6B00000000000000000000059 /* tips_voice_pgps_mode.mp3 */,
+				6B0000000000000000000005A /* tips_voice_sdcard_error.mp3 */,
+				6B0000000000000000000005B /* tips_voice_sdcard_full.mp3 */,
+				6B0000000000000000000005C /* tips_voice_selfie_tracking.mp3 */,
+				6B0000000000000000000005D /* tips_voice_seriou_low_power.mp3 */,
+				6B0000000000000000000005E /* tips_voice_smart_low_battery.mp3 */,
+				6B0000000000000000000005F /* tips_voice_smart_seriou_low_battery.mp3 */,
+				6B00000000000000000000060 /* tips_voice_start_cdl.mp3 */,
+				6B00000000000000000000061 /* tips_voice_stop_gohome.mp3 */,
+				6B00000000000000000000062 /* tips_voice_stop_landing.mp3 */,
+				6B00000000000000000000063 /* tips_voice_takeoff.mp3 */,
+				6B00000000000000000000064 /* tips_voice_tripod_fold.mp3 */,
+				6B00000000000000000000065 /* tips_voice_tripod_unfold.mp3 */,
+				6B00000000000000000000066 /* tips_voice_vision_work.mp3 */,
+				6B00000000000000000000067 /* tips_voice_welcome_to_use_inspire.mp3 */,
+				6B00000000000000000000068 /* tips_voice_write_uuid_failed_fly_limit.aac */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		2D0000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3B0000000000000000000007 /* XJYGround.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3A0000000000000000000006 /* XJYGround */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B000000000000000000000C /* Build configuration list for PBXNativeTarget "XJYGround" */;
+			buildPhases = (
+				4A0000000000000000000008 /* Sources */,
+				4B0000000000000000000009 /* Frameworks */,
+				4C000000000000000000000A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = XJYGround;
+			productName = XJYGround;
+			productReference = 3B0000000000000000000007 /* XJYGround.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1130;
+				TargetAttributes = {
+					3A0000000000000000000006 = {
+						CreatedOnToolsVersion = 11.3;
+					};
+				};
+			};
+			buildConfigurationList = 5A000000000000000000000B /* Build configuration list for PBXProject "XJYGround" */;
+			compatibilityVersion = "Xcode 9.3";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 2A0000000000000000000002;
+			productRefGroup = 2D0000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3A0000000000000000000006 /* XJYGround */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4C000000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7C00000000000000000000001 /* Assets.xcassets in Resources */,
+				7C00000000000000000000002 /* LaunchScreen.storyboard in Resources */,
+				7B00000000000000000000001 /* ae_box.png in Resources */,
+				7B00000000000000000000002 /* att_ball.png in Resources */,
+				7B00000000000000000000003 /* fmd_camera_icon.png in Resources */,
+				7B00000000000000000000004 /* fmd_osd_battery1_low.png in Resources */,
+				7B00000000000000000000005 /* fmd_osd_battery_dangerous.png in Resources */,
+				7B00000000000000000000006 /* fmd_osd_battery_nor.png in Resources */,
+				7B00000000000000000000007 /* fmd_osd_gps.png in Resources */,
+				7B00000000000000000000008 /* fmd_osd_rc.png in Resources */,
+				7B00000000000000000000009 /* fmd_osd_signal_level_0.png in Resources */,
+				7B0000000000000000000000A /* fmd_osd_signal_level_1.png in Resources */,
+				7B0000000000000000000000B /* fmd_osd_signal_level_2.png in Resources */,
+				7B0000000000000000000000C /* fmd_osd_signal_level_3.png in Resources */,
+				7B0000000000000000000000D /* fmd_osd_signal_level_4.png in Resources */,
+				7B0000000000000000000000E /* fmd_osd_signal_level_5.png in Resources */,
+				7B0000000000000000000000F /* fpv_topbar_battery_dangerous.png in Resources */,
+				7B00000000000000000000010 /* fpv_topbar_battery_nor.png in Resources */,
+				7B00000000000000000000011 /* fpv_topbar_gps_nor.png in Resources */,
+				7B00000000000000000000012 /* fpv_topbar_hd_nor.png in Resources */,
+				7B00000000000000000000013 /* fpv_topbar_mode_nor.png in Resources */,
+				7B00000000000000000000014 /* fpv_topbar_remote_nor.png in Resources */,
+				7B00000000000000000000015 /* fpv_topbar_signal_level_0.png in Resources */,
+				7B00000000000000000000016 /* fpv_topbar_signal_level_1.png in Resources */,
+				7B00000000000000000000017 /* fpv_topbar_signal_level_2.png in Resources */,
+				7B00000000000000000000018 /* fpv_topbar_signal_level_3.png in Resources */,
+				7B00000000000000000000019 /* fpv_topbar_signal_level_4.png in Resources */,
+				7B0000000000000000000001A /* fpv_topbar_signal_level_5.png in Resources */,
+				7B0000000000000000000001B /* fpv_topbar_visual_nor.png in Resources */,
+				7B0000000000000000000001C /* fpv_topbar_wifi_level_5.png in Resources */,
+				7B0000000000000000000001D /* ic_adj.png in Resources */,
+				7B0000000000000000000001E /* ic_cam_switch.png in Resources */,
+				7B0000000000000000000001F /* ic_fullscreen.png in Resources */,
+				7B00000000000000000000020 /* ic_fullscreen_bottombar_playback.png in Resources */,
+				7B00000000000000000000021 /* ic_fullscreen_bottombar_setting.png in Resources */,
+				7B00000000000000000000022 /* ic_fullscreen_topbar_electric.png in Resources */,
+				7B00000000000000000000023 /* ic_fullscreen_topbar_rc.png in Resources */,
+				7B00000000000000000000024 /* ic_layers.png in Resources */,
+				7B00000000000000000000025 /* ic_locate.png in Resources */,
+				7B00000000000000000000026 /* ic_rth.png in Resources */,
+				7B00000000000000000000027 /* ic_takeoff.png in Resources */,
+				7B00000000000000000000028 /* ic_time.png in Resources */,
+				7B00000000000000000000029 /* ic_turn_back_off.png in Resources */,
+				7B0000000000000000000002A /* ic_turn_back_on.png in Resources */,
+				7B0000000000000000000002B /* joystick_disable_btn.png in Resources */,
+				7B0000000000000000000002C /* joystick_enable_btn.png in Resources */,
+				7B0000000000000000000002D /* leftmenu_reset_nor.png in Resources */,
+				7B0000000000000000000002E /* mapbox_compass_icon.png in Resources */,
+				7B0000000000000000000002F /* mini_map.png in Resources */,
+				7B00000000000000000000030 /* navigation_timelapse_render_fail.mp3 in Resources */,
+				7B00000000000000000000031 /* navigation_timelapse_render_success.mp3 in Resources */,
+				7B00000000000000000000032 /* navigation_tomatovision_tips_multitrack_target_lost.mp3 in Resources */,
+				7B00000000000000000000033 /* sfx_click.wav in Resources */,
+				7B00000000000000000000034 /* sfx_confirm.wav in Resources */,
+				7B00000000000000000000035 /* sfx_connect.wav in Resources */,
+				7B00000000000000000000036 /* sfx_disconnect.wav in Resources */,
+				7B00000000000000000000037 /* sfx_popup.wav in Resources */,
+				7B00000000000000000000038 /* sfx_shutter.wav in Resources */,
+				7B00000000000000000000039 /* sfx_warn.wav in Resources */,
+				7B0000000000000000000003A /* tab_bg.png in Resources */,
+				7B0000000000000000000003B /* tips_voice_atti_mode.mp3 in Resources */,
+				7B0000000000000000000003C /* tips_voice_battery_error.mp3 in Resources */,
+				7B0000000000000000000003D /* tips_voice_battery_overheating.mp3 in Resources */,
+				7B0000000000000000000003E /* tips_voice_collision_with_auth_area.mp3 in Resources */,
+				7B0000000000000000000003F /* tips_voice_collision_with_flysafe_area.mp3 in Resources */,
+				7B00000000000000000000040 /* tips_voice_collision_with_limit_area.mp3 in Resources */,
+				7B00000000000000000000041 /* tips_voice_collision_with_limit_height_area.mp3 in Resources */,
+				7B00000000000000000000042 /* tips_voice_collision_with_special_area.mp3 in Resources */,
+				7B00000000000000000000043 /* tips_voice_compass_error.mp3 in Resources */,
+				7B00000000000000000000044 /* tips_voice_countdown_one.mp3 in Resources */,
+				7B00000000000000000000045 /* tips_voice_countdown_three.mp3 in Resources */,
+				7B00000000000000000000046 /* tips_voice_countdown_two.mp3 in Resources */,
+				7B00000000000000000000047 /* tips_voice_disconnect_gohome.mp3 in Resources */,
+				7B00000000000000000000048 /* tips_voice_distance_limit.mp3 in Resources */,
+				7B00000000000000000000049 /* tips_voice_falisafe.mp3 in Resources */,
+				7B0000000000000000000004A /* tips_voice_gimbal_limit.mp3 in Resources */,
+				7B0000000000000000000004B /* tips_voice_gohome.mp3 in Resources */,
+				7B0000000000000000000004C /* tips_voice_height_limit.mp3 in Resources */,
+				7B0000000000000000000004D /* tips_voice_home_point_is_update.mp3 in Resources */,
+				7B0000000000000000000004E /* tips_voice_hyperlapse_back_to_first.mp3 in Resources */,
+				7B0000000000000000000004F /* tips_voice_hyperlapse_will_finish.mp3 in Resources */,
+				7B00000000000000000000050 /* tips_voice_in_limit_area.mp3 in Resources */,
+				7B00000000000000000000051 /* tips_voice_landing.mp3 in Resources */,
+				7B00000000000000000000052 /* tips_voice_low_power.mp3 in Resources */,
+				7B00000000000000000000053 /* tips_voice_navigation_selfie_face_detection_takeoff_failed_by_noface.mp3 in Resources */,
+				7B00000000000000000000054 /* tips_voice_navigation_selfie_face_detection_takeoff_success.mp3 in Resources */,
+				7B00000000000000000000055 /* tips_voice_navigation_selfie_gesture_gohome.mp3 in Resources */,
+				7B00000000000000000000056 /* tips_voice_navigation_selfie_gesture_moving.mp3 in Resources */,
+				7B00000000000000000000057 /* tips_voice_near_limit_area.mp3 in Resources */,
+				7B00000000000000000000058 /* tips_voice_no_signal.mp3 in Resources */,
+				7B00000000000000000000059 /* tips_voice_pgps_mode.mp3 in Resources */,
+				7B0000000000000000000005A /* tips_voice_sdcard_error.mp3 in Resources */,
+				7B0000000000000000000005B /* tips_voice_sdcard_full.mp3 in Resources */,
+				7B0000000000000000000005C /* tips_voice_selfie_tracking.mp3 in Resources */,
+				7B0000000000000000000005D /* tips_voice_seriou_low_power.mp3 in Resources */,
+				7B0000000000000000000005E /* tips_voice_smart_low_battery.mp3 in Resources */,
+				7B0000000000000000000005F /* tips_voice_smart_seriou_low_battery.mp3 in Resources */,
+				7B00000000000000000000060 /* tips_voice_start_cdl.mp3 in Resources */,
+				7B00000000000000000000061 /* tips_voice_stop_gohome.mp3 in Resources */,
+				7B00000000000000000000062 /* tips_voice_stop_landing.mp3 in Resources */,
+				7B00000000000000000000063 /* tips_voice_takeoff.mp3 in Resources */,
+				7B00000000000000000000064 /* tips_voice_tripod_fold.mp3 in Resources */,
+				7B00000000000000000000065 /* tips_voice_tripod_unfold.mp3 in Resources */,
+				7B00000000000000000000066 /* tips_voice_vision_work.mp3 in Resources */,
+				7B00000000000000000000067 /* tips_voice_welcome_to_use_inspire.mp3 in Resources */,
+				7B00000000000000000000068 /* tips_voice_write_uuid_failed_fly_limit.aac in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4A0000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A00000000000000000000001 /* AppDelegate.swift in Sources */,
+				7A00000000000000000000002 /* AttitudeBallUIView.swift in Sources */,
+				7A00000000000000000000003 /* BingMiniMapView.swift in Sources */,
+				7A00000000000000000000004 /* F1LinkVideoView.swift in Sources */,
+				7A00000000000000000000005 /* FlyViewController.swift in Sources */,
+				7A00000000000000000000006 /* FydControl.swift in Sources */,
+				7A00000000000000000000007 /* GoProVideoView.swift in Sources */,
+				7A00000000000000000000008 /* GoproHLSPlayer.swift in Sources */,
+				7A00000000000000000000009 /* MavlinkParser.swift in Sources */,
+				7A0000000000000000000000A /* Models.swift in Sources */,
+				7A0000000000000000000000B /* Prefs.swift in Sources */,
+				7A0000000000000000000000C /* SettingsViewController.swift in Sources */,
+				7A0000000000000000000000D /* SocketSupport.swift in Sources */,
+				7A0000000000000000000000E /* SoundFX.swift in Sources */,
+				7A0000000000000000000000F /* TSDemuxer.swift in Sources */,
+				7A00000000000000000000010 /* TelemetryReceiver.swift in Sources */,
+				7A00000000000000000000011 /* Theme.swift in Sources */,
+				7A00000000000000000000012 /* VideoReceiver.swift in Sources */,
+				7A00000000000000000000013 /* Widgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		5C000000000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5D000000000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5E000000000000000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_BITCODE = NO;
+				INFOPLIST_FILE = XJYGround/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xjy.xjyground;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5F0000000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_BITCODE = NO;
+				INFOPLIST_FILE = XJYGround/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xjy.xjyground;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5A000000000000000000000B /* Build configuration list for PBXProject "XJYGround" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C000000000000000000000D /* Debug */,
+				5D000000000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B000000000000000000000C /* Build configuration list for PBXNativeTarget "XJYGround" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E000000000000000000000F /* Debug */,
+				5F0000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 1A0000000000000000000001 /* Project object */;
+}
