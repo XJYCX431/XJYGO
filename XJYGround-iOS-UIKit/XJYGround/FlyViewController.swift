@@ -106,8 +106,7 @@ final class FlyViewController: UIViewController {
 
     @objc private func onForeground() {
         // 从后台回来时把连接重新拉起来（AppDelegate 在进入后台时断开了）
-        telemetry.start(host: host, port: telemetryPort,
-                        transport: Prefs.shared.telemetryTcp ? .tcp : .udp)
+        telemetry.start(host: host, port: telemetryPort, transport: FlyViewController.currentTransport())
         video.start()
         fyd.start(host: host)
     }
@@ -346,10 +345,18 @@ final class FlyViewController: UIViewController {
     // MARK: - 连接
 
     private func startConnections() {
-        telemetry.start(host: host, port: telemetryPort,
-                        transport: Prefs.shared.telemetryTcp ? .tcp : .udp)
+        telemetry.start(host: host, port: telemetryPort, transport: FlyViewController.currentTransport())
         applyVideoSource()
         SoundFX.shared.connect()
+    }
+
+    /// 设置页选的可执行链路：0 UDP / 1 TCP / 2 蓝牙
+    static func currentTransport() -> TelemetryReceiver.Transport {
+        switch Prefs.shared.telemetryMode {
+        case 1: return .tcp
+        case 2: return .ble
+        default: return .udp
+        }
     }
 
     /// 图传来源三选一：

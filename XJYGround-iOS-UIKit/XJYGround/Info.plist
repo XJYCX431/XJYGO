@@ -31,6 +31,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>需要蓝牙连接 ESP32 接收飞控遥测（MAVLink），这样手机 WiFi 可以专心连图传相机。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要访问本地网络，以连接 ESP32 中继并接收图传画面与飞控遥测。</string>
 	<key>UILaunchStoryboardName</key>

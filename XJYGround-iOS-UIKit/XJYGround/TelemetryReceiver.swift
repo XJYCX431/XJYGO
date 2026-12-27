@@ -23,7 +23,9 @@ final class TelemetryReceiver: ObservableObject {
     private var port: UInt16 = 14550
     private var targetHost: String = "192.168.4.1"
     private var tcp: TCPClient?
-    enum Transport: Int { case udp = 0, tcp = 1 }
+    /// UDP：本机监听（默认 14550）；TCP：主动连（SITL/路由器）；BLE：CoreBluetooth 收 ESP32 转发
+    enum Transport: Int { case udp = 0, tcp = 1, ble = 2 }
+    private var ble: BleLink?
     private var parser = MavlinkParser()
     private var datagramCount = 0
     private var hello: DispatchSourceTimer?
@@ -31,6 +33,12 @@ final class TelemetryReceiver: ObservableObject {
     /// UDP：本机监听，飞控/中继往手机发（QGC 默认 14550）
     /// TCP：本机作为客户端去连（SITL / mavlink-router 常用 5760）
     func start(host: String = "192.168.4.1", port: UInt16 = 14550, transport: Transport = .udp) {
+        if transport == .ble {
+            // BLE 不需要 socket：关掉 UDP/TCP，改由 CoreBluetooth 收字节
+            queue.async { [weak self] in self?.stopLocked() }
+            DispatchQueue.main.async { [weak self] in self?.startBLELocked() }
+            return
+        }
         queue.async { [weak self] in
             guard let self = self else { return }
             self.targetHost = host
@@ -88,7 +96,12 @@ final class TelemetryReceiver: ObservableObject {
     }
 
     /// 通过临时 UDP socket 把 MAVLink 指令发到 飞行器/ESP32 的遥测端口（与遥测同端口，双向通信）
+    /// BLE 模式下改走蓝牙写特征，不再发包。
     func send(_ frame: Data) {
+        if let link = ble, link.isConnected {
+            DispatchQueue.main.async { link.write(frame) }
+            return
+        }
         queue.async { [weak self] in
             guard let self = self else { return }
             if let t = self.tcp, t.isConnected {
@@ -111,9 +124,48 @@ final class TelemetryReceiver: ObservableObject {
     }
 
     func stop() {
+        DispatchQueue.main.async { [weak self] in
+            self?.ble?.stop()
+        }
         queue.async { [weak self] in
             self?.stopLocked()
         }
+    }
+
+    /// 设置页「重新扫描蓝牙」用：清掉旧连接重新来一遍
+    func restartBLE() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.ble?.stop()
+            self.startBLELocked()
+        }
+    }
+
+    /// BLE 链路：CoreBluetooth 的 delegate 需要有 runloop 的线程，所以对象在主线程持有，
+    /// 收到的每个通知包丢回 queue 解析（解析器按字节流处理，分片不影响）。
+    private func startBLELocked() {
+        let link = ble ?? BleLink()
+        ble = link
+        parser = MavlinkParser()
+        datagramCount = 0
+        rxDatagrams = 0
+        rxFrames = 0
+        lastMsgName = "-"
+        link.onStatus = { [weak self, weak link] text in
+            guard let self = self else { return }
+            self.statusText = text
+            self.running = (link?.isConnected ?? false)
+        }
+        link.onBytes = { [weak self] data in
+            guard let self = self else { return }
+            self.queue.async {
+                self.datagramCount += 1
+                self.parse(data)
+            }
+        }
+        statusText = "蓝牙：启动中…"
+        running = false
+        link.start()
     }
 
     private func startLocked(port: UInt16) {

@@ -23,11 +23,16 @@ final class Prefs: ObservableObject {
     @Published var goproEngine: Int { didSet { save(goproEngine, "xjy.goproEngine") } }
     /// GoPro 画面填充：false = 等比适应（留黑边），true = 铺满（裁掉两侧）
     @Published var goproFill: Bool { didSet { save(goproFill, "xjy.goproFill") } }
-    /// MAVLink 遥测方式：false = UDP 监听（默认 14550），true = TCP 主动连（SITL/路由器常用 5760）
-    @Published var telemetryTcp: Bool { didSet { save(telemetryTcp, "xjy.telemetryTcp") } }
+    /// MAVLink 遥测链路：0 = UDP 监听（默认 14550），1 = TCP 主动连（SITL/路由器常用 5760），
+    /// 2 = 蓝牙 BLE（ESP32 把 MAVLink 字节流经 GATT notify 发过来，手机 WiFi 腾出来直连相机）
+    @Published var telemetryMode: Int { didSet { save(telemetryMode, "xjy.telemetryMode") } }
 
     private init() {
         let d = UserDefaults.standard
+        // 老版本只有「UDP/TCP 布尔」，迁移成三选一（放在 register 之前，否则读到的是默认值）
+        if d.object(forKey: "xjy.telemetryMode") == nil && d.bool(forKey: "xjy.telemetryTcp") {
+            d.set(1, forKey: "xjy.telemetryMode")
+        }
         d.register(defaults: [
             "xjy.metric": true,
             "xjy.severeSoc": 10,
@@ -40,7 +45,7 @@ final class Prefs: ObservableObject {
             "xjy.goproURL": "http://10.5.5.9:8080/live/amba.m3u8",
             "xjy.goproEngine": 0,      // 默认自解 H.264（20:29 那一版的行为）；要看画面可切网页内核
             "xjy.goproFill": false,    // false = 等比适应留黑边，true = 铺满裁两侧
-            "xjy.telemetryTcp": false,
+            "xjy.telemetryMode": 0,
             "xjy.relayPort": 5600,
         ])
         metric    = d.bool(forKey: "xjy.metric")
@@ -51,7 +56,7 @@ final class Prefs: ObservableObject {
         soundOn   = d.bool(forKey: "xjy.sound")
         showTrack = d.bool(forKey: "xjy.showTrack")
         videoSource = d.integer(forKey: "xjy.videoSource")
-        telemetryTcp = d.bool(forKey: "xjy.telemetryTcp")
+        telemetryMode = d.integer(forKey: "xjy.telemetryMode")
         goproEngine = d.integer(forKey: "xjy.goproEngine")
         goproFill = d.bool(forKey: "xjy.goproFill")
         relayPort = d.integer(forKey: "xjy.relayPort")

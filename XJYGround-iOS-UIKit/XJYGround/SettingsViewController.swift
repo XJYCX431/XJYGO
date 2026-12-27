@@ -42,6 +42,7 @@ final class SettingsViewController: UIViewController {
     private var portField: UITextField?
     private var paramNameField: UITextField?
     private var paramValueField: UITextField?
+    private var bleStatusLabel: UILabel?
 
     // MARK: - 生命周期
 
@@ -59,6 +60,16 @@ final class SettingsViewController: UIViewController {
         video.$bitrateHistory
             .receive(on: DispatchQueue.main)
             .sink { [weak self] h in self?.chart?.history = h }
+            .store(in: &bag)
+
+        // 蓝牙状态实时回显：扫到没有、连上没、收没收到包，一眼能看出来
+        telemetry.$statusText
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] text in
+                guard let self = self else { return }
+                guard Prefs.shared.telemetryMode == 2 else { return }
+                self.bleStatusLabel?.text = text
+            }
             .store(in: &bag)
     }
 
@@ -556,23 +567,36 @@ final class SettingsViewController: UIViewController {
         ]))
 
         stack.addArrangedSubview(sectionTitle("遥测链路"))
-        let trSeg = UISegmentedControl(items: ["UDP 监听", "TCP 连接"])
-        trSeg.selectedSegmentIndex = Prefs.shared.telemetryTcp ? 1 : 0
+        let trSeg = UISegmentedControl(items: ["UDP 监听", "TCP 连接", "蓝牙 BLE"])
+        let modeIdx = min(max(Prefs.shared.telemetryMode, 0), 2)
+        trSeg.selectedSegmentIndex = modeIdx
         trSeg.selectedSegmentTintColor = Theme.green
         trSeg.heightAnchor.constraint(equalToConstant: 32).isActive = true
         let trTarget = ClosureTarget { sender in
             if let s = sender as? UISegmentedControl {
                 SoundFX.shared.click()
-                Prefs.shared.telemetryTcp = (s.selectedSegmentIndex == 1)
+                Prefs.shared.telemetryMode = s.selectedSegmentIndex
             }
         }
         targets.append(trTarget)
         trSeg.addTarget(trTarget, action: #selector(ClosureTarget.fire(_:)), for: .valueChanged)
+        let bleStatus = makeLabel("蓝牙：未启动", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.7))
+        bleStatusLabel = bleStatus
+        let rescan = actionButton("重新扫描蓝牙") { [weak self] in
+            SoundFX.shared.click()
+            guard Prefs.shared.telemetryMode == 2 else {
+                self?.bleStatusLabel?.text = "先把上面的遥测方式切到「蓝牙 BLE」"
+                return
+            }
+            TelemetryReceiver.shared.restartBLE()
+        }
         stack.addArrangedSubview(card([
             makeLabel("MAVLink 遥测方式", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
             trSeg,
-            makeLabel("UDP 监听：飞控/中继往手机发（QGC 默认 14550）。TCP 连接：App 主动连对端（SITL / mavlink-router 常 5760）。",
+            makeLabel("UDP 监听：飞控/中继往手机发（QGC 默认 14550）。TCP 连接：App 主动连对端（SITL / mavlink-router 常 5760）。蓝牙 BLE：ESP32 走 GATT 把 MAVLink 转过来，手机 WiFi 就能专心连图传相机。",
                       size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
+            bleStatus,
+            rescan,
         ]))
 
         stack.addArrangedSubview(sectionTitle("连接设置"))

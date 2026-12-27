@@ -10,6 +10,10 @@
 >
 > 根因未定位，正在排查。HUD 底部自检会显示 `遥测 -- 0 包` / `N 包 0 帧` / `N 帧 · msgX`。
 > 归档时请按"未完成"对待，别当成品。
+>
+> **2026-12-27 新增**：遥测链路已增加第三条路——**蓝牙 BLE**（`BleLink.swift`，走 CoreBluetooth，
+> 不需要 MFi）。设计目标是手机 WiFi 专心连图传相机、遥测走蓝牙，从而绕开 ESP32 单射频的老问题。
+> 代码已就位、**尚未在真机 + 固件上联调通过**，因此仍按"未完成"对待。
 
 XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传 + GoPro HERO3 HLS 图传）。
 
@@ -26,7 +30,13 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
   - ESP32 中继（对应 `F1Link.ino`）：手机连 ESP32 的 `F1-GS` 热点，收它转发的 MPEG-TS，UDP `5600`（端口可改）
     - 手机侧只监听 UDP，不拉 m3u8；解封装复用 `TSDemuxer`，直接硬解上屏
     - 该模式下起飞/返航按钮置灰：F1Link 固件只转发遥测，不解析 MAVLink 指令，不做假控件
-- 遥测：MAVLink v1/v2，UDP 监听 `14550`（指令同端口回发）或 TCP 主动连（SITL 常用 `5760`）
+- 遥测：MAVLink v1/v2，三条链路任选（设置 → 遥测链路）
+  - **UDP 监听** `14550`（指令同端口回发，QGC 标准）
+  - **TCP 主动连**（SITL / mavlink-router 常用 `5760`）
+  - **蓝牙 BLE**：`BleLink` 用 CoreBluetooth 连接 ESP32 的 GATT 服务（NUS 兼容，
+    服务 `6E400001…`、notify `6E400003…`、write `6E400002…`），把 MAVLink 字节流收进来，
+    同一个 `MavlinkParser` 解析；断线 2 秒自动重连，每秒向板子写一次地面站心跳。
+    固件侧要求见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)
   已解析 HEARTBEAT / SYS_STATUS / GPS_RAW_INT / GLOBAL_POSITION_INT / ATTITUDE / VFR_HUD / RC_CHANNELS / BATTERY_STATUS / STATUSTEXT（固件事件弹进 HUD）
   兼容 MAVLink v2 的 payload 尾部零截断（按消息标准长度补零，否则 yawspeed=0 的 ATTITUDE 会被整条丢掉）
   每秒主动发一次地面站心跳（sysid 255 / compid 190）：既是标准 MAVLink 行为，也让 F1Link 固件「学到手机 IP」
@@ -107,7 +117,7 @@ XJYGround/
 **关键前提**：手机的 WiFi 和蓝牙是**两个独立的射频**，可以各连一个设备。
 所以完全可以「WiFi 连相机看画面、BLE 连另一块板收遥测」，两边互不抢信道。
 
-### v1（推荐先做）：一块 ESP32 就够
+### v1（推荐先做，手机端代码已完成）：一块 ESP32 就够
 
 ```
 相机 HERO3 ──WiFi(10.5.5.x)──> 手机        ← 画面直连相机，不经任何中转
