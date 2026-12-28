@@ -14,6 +14,12 @@
 XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传）。
 
 > 2026-12-28：工作室研发重心全部转向自研 FYD 图传，**已删除 GoPro HERO3 / ESP32 中继两条图传来源及设置页的「图传来源」选项，只保留自研 FYD（默认且唯一）**。
+>
+> 2026-12-28（最新一轮）：
+> - **FYD 图传模块没有内存卡卡槽** → 不再读相机 SD 卡目录（FTP 图库已删除）；主界面「快门」= 把当前图传画面**截图**存进手机相册（`UIImageWriteToSavedPhotosAlbum`，首次会弹相册写入权限），
+>   「图库」= 直接读**手机相册**（`Photos` 框架，`NSPhotoLibraryUsageDescription`）；删掉「拍照/录像」切换与 FYD 拍照/录像指令。
+> - **删除设置里所有相机相关项**：整个「相机」分页（分辨率/录像/语音对讲/切镜头/拍照）、图传页的「图传指令（切高清/标清/语音对讲）」、电池页的「相机回报电量」。
+> - **删除 UDP / TCP / 中继选项**：遥测固定只走蓝牙 BLE，“手机 WiFi 只连图传、蓝牙只收遥测”；`TelemetryReceiver` 里的 UDP/TCP 代码与 `Prefs.telemetryMode` 已删。
 
 - 目标环境：Xcode 11.3（iOS 13.3 SDK / Swift 5.1），界面层 UIKit
 - 免签名可在模拟器跑；真机用 Personal Team
@@ -24,10 +30,8 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
   - 视频：UDP `5555`（HN）/ `2224`（杰理）收分片 JPEG 拼帧
   - 控制：TCP `5252`（HN 握手/心跳/指令）、`2222`（杰理 CTP 文本指令）
   - 握手流程逐条照搬 APK（见下文「HN 握手稳定性」）
-- 遥测：MAVLink v1/v2，三条链路任选（设置 → 遥测链路）
-  - **UDP 监听** `14550`（指令同端口回发，QGC 标准）
-  - **TCP 主动连**（SITL / mavlink-router 常用 `5760`）
-  - **蓝牙 BLE（默认）**：`BleLink` 用 CoreBluetooth 连同学固件 `ESP32_MAVLink_BLE.ino`（广播名 `ESP32-FC-TELEM`），
+- 遥测：MAVLink v1/v2，**固定只走蓝牙 BLE**（没有 UDP / TCP / 中继选项；设置 → 通用 → 蓝牙遥测）
+  - **蓝牙 BLE**：`BleLink` 用 CoreBluetooth 连同学固件 `ESP32_MAVLink_BLE.ino`（广播名 `ESP32-FC-TELEM`），
     同一条连接订两个服务：NUS（`6E400003` 原始 MAVLink 流 → `MavlinkParser`）+ JSON 结构化遥测
     （`7A1E0002`：`att / hri / raw / sc1 / hud / gps / hb / link` → `EspTelemetryParser` 拼包解析）；
     两路在 `TelemetryReceiver.mergeTelemetry()` 合并（JSON 优先，电池/RC/事件文字取原始流）；
@@ -53,8 +57,8 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 │ XJY  设置  可以起飞  P-GPS  ▮图传 ▮飞机  GPS:6  🔋16% 10V │ ← 顶栏
 ├──────────────────────────────────────────────────────────────┤
 │                                                              │
-│                     图 传（手机 WiFi 直连相机）               │  拍照/录像
-│                                                              │     ○      ← 快门
+│                     图 传（手机 WiFi 连图传 · 蓝牙收遥测）     │
+│                                                              │     ○      ← 快门（截图存相册）
 │                         [1X 变焦]                     [图库]  │
 │                                                              │
 │  [姿态球]                                                    │
@@ -67,7 +71,7 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 | 位置 | 内容 | 数据来源 |
 |---|---|---|
 | 顶栏 XJY | 工作室 logo | 固定文字 |
-| 顶栏 设置 | 打开设置面板 | `SettingsViewController`（地址默认 `192.168.1.1`） |
+| 顶栏 设置 | 打开设置面板（6 页：状态/参数/遥控/图传/电池/通用，无相机页） | `SettingsViewController`（图传地址默认 `192.168.1.1`） |
 | 顶栏 飞机状态 | `可以起飞` / `未定位` / `飞行中` / `无遥测`，**点了弹详情** | 遥测 fresh(<5s) + 解锁 + fix≥3 + 卫星≥6 |
 | 顶栏 模式 | `P-GPS` / `P-ATTI` / `WP` / `RTH` / `ANGLE` | HEARTBEAT `custom_mode` |
 | 顶栏 双信号 | ▮图传（按 fps 分 0–5 级）、▮飞机（空中链路 `wl_rssi`，没有就退回蓝牙 RSSI） | `VideoReceiver.fps`、`Telemetry.linkRssi`、`TelemetryReceiver.bleRssi` |
@@ -78,9 +82,8 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 | 小地图点击放大 | 地图铺满全屏，图传缩成左上角 118pt 小窗（`收起地图` 或点小窗还原） | 同上 |
 | 底部 H | `H: 高度 + 垂直速度` | VFR_HUD alt / climb（本固件 climb@12） |
 | 底部 D | `D: 距返航点 + 水平速度` | GLOBAL_POSITION_INT / VFR_HUD ground speed |
-| 右栏 拍照/录像切换 | 切换快门语义（拍照发 cmd / 录像开停） | `FydControl.takePhoto()` / `toggleRecording()` |
-| 右栏 快门 | 拍照：白圆 + 闪白；录像：红方块 | 同上 |
-| 右栏 图库 | FTP 列相机 SD 卡、点文件下载预览 | `GalleryViewController` + `FTPClient`（`FTPX / 12345678`，端口 21） |
+| 右栏 快门 | **截图**：把当前显示的那帧图传（含变焦裁切）存进手机相册；白圆 + 闪白 + 快门音 | `UIImageWriteToSavedPhotosAlbum`（`NSPhotoLibraryAddUsageDescription`） |
+| 右栏 图库 | **手机相册**：最近 120 张图片网格，点开看大图；首次弹相册读取权限 | `PhotoGalleryViewController`（`Photos` 框架，`NSPhotoLibraryUsageDescription`） |
 | 右栏 1X | 数码变焦 1X → 2X → 4X（软件中心裁切，不改相机） | `FlyViewController.zoomed(_:zoom:)` |
 
 ### HN 握手稳定性（2026-12-28 逐条照搬 APK）
@@ -104,14 +107,14 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 
 ## FYD 图传协议（逆向自 FYD-UAV-V127.apk）
 
-详见 [`FYD图传协议分析.md`](FYD图传协议分析.md)，代码在 `FydControl.swift` / `VideoReceiver.swift` / `FTPClient.swift`：
+详见 [`FYD图传协议分析.md`](FYD图传协议分析.md)（纯逆向记录），代码在 `FydControl.swift` / `VideoReceiver.swift`：
 
 - 相机热点网关 `192.168.1.1`
 - 控制 TCP `5252`（HN 模式）：连上发 `01 01 02 10`、`02 01 03 20`，500ms 后 `09 01 C0 90`、`TIME ...`、`05 01 C0 50`、`0F 01 AF F0`、`0D 01 D0 D0`、`1B 01 C0 B1`；2s 后发 14 字节握手 `14 01 C0 41 + Cipher.Encrypt(rand10)`，期望回显 `14 01 C0 41 + rand 明文`；握手成功后 **每 1s 心跳 `0E 01 AF E0`**
 - Cipher：`out[n-1]=in[n-1]; out[i]=((((in[i]^out[i+1])+out[i+1])^0x8A)+60)&0xFF`
 - 预览：手机 UDP 监听 `5555`，设备推 9 字节头分片 JPEG（0x03 / frameId / seq / total …）
 - 杰理模式：控制 TCP `2222`（CTP ASCII），预览 UDP `2224`
-- 图库：FTP `192.168.1.1:21`，用户 `FTPX`，密码 `12345678`
+- 图库：APK 里是 FTP `192.168.1.1:21`（`FTPX / 12345678`）——**本 App 已不用**，因为图传模块没有内存卡卡槽，图库改成读手机相册
 
 ## 编译
 
@@ -132,16 +135,15 @@ XJYGround/
 ├── AttitudeBallUIView.swift     姿态球（CoreGraphics 绘制）
 ├── FlyViewController.swift      飞行主界面（手绘稿：顶栏 / 图传 / 小地图 / H·D / 右栏）
 ├── AircraftStatusViewController.swift  点「飞机状态」弹出的全字段详情面板
-├── GalleryViewController.swift  图库（FTP 列相机 SD 卡 + 下载预览）
-├── FTPClient.swift              极简 FTP 客户端（PASV / NLST / RETR）
+├── PhotoGalleryViewController.swift  图库 = 手机相册（Photos 权限 + 网格缩略图 + 大图预览）
 ├── SettingsViewController.swift 设置面板
 ├── BingMiniMapView.swift        小地图（Bing 瓦片 + 航迹 + 缩放）
 ├── Models.swift                 Telemetry / ImuSample / EspLinkStats 数据模型
 ├── Prefs.swift                  偏好设置（UserDefaults）
 ├── MavlinkParser.swift          MAVLink v1/v2 解析（NUS 原始流）
 ├── EspTelemetryParser.swift     ESP32 JSON 结构化遥测：拼包 + 字段映射（7A1E0002）
-├── SocketSupport.swift          UDP 监听 / TCP 客户端 / 地址与错误码工具
-├── TelemetryReceiver.swift      遥测接收（UDP / TCP / BLE 双解析器合并）
+├── SocketSupport.swift          UDP 收图传 / TCP 客户端（FYD 5252/2222） / 地址与错误码工具
+├── TelemetryReceiver.swift      遥测接收（只走 BLE：MavlinkParser + EspTelemetryParser 合并）
 ├── VideoReceiver.swift          FYD 图传：UDP 收帧 + 拼 JPEG
 ├── FydControl.swift             FYD 控制通道（TCP 5252 握手/心跳 + 2222 CTP）
 ├── BleLink.swift                蓝牙 BLE（CoreBluetooth：NUS + JSON 双服务）遥测链路
@@ -167,10 +169,11 @@ XJYGround/
 - **没有实机飞行验证**，只保证能编译、能起界面、图传能出画面
 - 新版握手流程是照 APK 逻辑改的，**还没有在真板子上实测握手成功率**（板子指示灯闪 = 握上，常亮 = 没握上）
 - 小地图瓦片来自 Bing，首次加载需要联网
-- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（20 个 .swift 全过），未在 Xcode / 真机上编译**
-- 蓝牙 JSON 遥测按 `ESP32_MAVLink_BLE.ino` 的字段表写的，**还没上真机收过包**；设置 → 通用 → 遥测链路的状态文字会显示订上了哪些通道
+- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（19 个 .swift 全过），未在 Xcode / 真机上编译**
+- 蓝牙 JSON 遥测按 `ESP32_MAVLink_BLE.ino` 的字段表写的，**还没上真机收过包**；设置 → 通用 → 蓝牙遥测的状态文字会显示订上了哪些通道
 - 数码变焦 1X/2X/4X 是软件中心裁切图传 JPEG，不是相机光学变焦（APK 里未见变焦指令）
-- 图库预览只下载到内存显示，不落相册（APK 的 FTP 只做到列目录 + 下载）
+- 图库读的是**手机相册**（系统相册里有什么就显示什么，最多最近 120 张）；快门截图靠系统 `UIImageWriteToSavedPhotosAlbum` 存相册，模拟器/没相册权限时会 toast 报错
+- 快门截的是 App 内当前图传帧（含数码变焦裁切），不是系统截屏，不含 HUD 文字
 
 ## 踩过的坑（留档）
 

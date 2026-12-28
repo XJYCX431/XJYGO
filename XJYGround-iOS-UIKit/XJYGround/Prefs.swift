@@ -15,16 +15,9 @@ final class Prefs: ObservableObject {
     @Published var showTrack: Bool { didSet { save(showTrack, "xjy.showTrack") } }
     /// FYD 图传相机地址（手机连相机热点后的网关，默认 192.168.1.1）
     @Published var fydHost: String { didSet { save(fydHost, "xjy.fydHost") } }
-    /// MAVLink 遥测链路：0 = UDP 监听（默认 14550），1 = TCP 主动连（SITL/路由器常用 5760），
-    /// 2 = 蓝牙 BLE（ESP32 把 MAVLink 字节流经 GATT notify 发过来，手机 WiFi 腾出来直连相机）
-    @Published var telemetryMode: Int { didSet { save(telemetryMode, "xjy.telemetryMode") } }
 
     private init() {
         let d = UserDefaults.standard
-        // 老版本只有「UDP/TCP 布尔」，迁移成三选一（放在 register 之前，否则读到的是默认值）
-        if d.object(forKey: "xjy.telemetryMode") == nil && d.bool(forKey: "xjy.telemetryTcp") {
-            d.set(1, forKey: "xjy.telemetryMode")
-        }
         d.register(defaults: [
             "xjy.metric": true,
             "xjy.severeSoc": 10,
@@ -34,7 +27,6 @@ final class Prefs: ObservableObject {
             "xjy.sound": true,
             "xjy.showTrack": true,
             "xjy.fydHost": "192.168.1.1",
-            "xjy.telemetryMode": 2,     // 默认蓝牙 BLE（手机 WiFi 留给图传相机）
         ])
         metric    = d.bool(forKey: "xjy.metric")
         severeSoc = d.integer(forKey: "xjy.severeSoc")
@@ -43,7 +35,6 @@ final class Prefs: ObservableObject {
         videoMode = d.bool(forKey: "xjy.videoMode")
         soundOn   = d.bool(forKey: "xjy.sound")
         showTrack = d.bool(forKey: "xjy.showTrack")
-        telemetryMode = d.integer(forKey: "xjy.telemetryMode")
         fydHost = d.string(forKey: "xjy.fydHost") ?? "192.168.1.1"
     }
 

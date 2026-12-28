@@ -7,10 +7,9 @@ import Combine
 ///  中间：图传（FYD 相机 WiFi，UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳）
 ///  左下：小地图（返航点 / 飞机位置），可切姿态球；点小地图放大 → 图传变小窗
 ///  中下：H: 高度 + 垂直速度     D: 距返航点 + 水平速度
-///  右栏：拍照/录像切换 · 快门 · 图库 · 数码变焦 1X/2X/4X
+///  右栏：快门（= 截图存手机相册）· 图库（手机相册）· 数码变焦 1X/2X/4X
 ///
-/// 遥测走蓝牙 BLE（BleLink → TelemetryReceiver → MavlinkParser），默认传输方式就是 BLE；
-/// 手机 WiFi 留给相机热点，两条链路互不抢射频。
+/// 两条链路固定分工：手机 WiFi 连图传（只做自研 FYD），手机蓝牙连 ESP32 收遥测（只走 BLE）。
 final class FlyViewController: UIViewController {
 
     private let telemetry = TelemetryReceiver.shared
@@ -20,9 +19,8 @@ final class FlyViewController: UIViewController {
     private var bag = Set<AnyCancellable>()
     private var flightTimer: Timer?
 
-    /// 相机（FYD）地址：手机连相机热点后的网关，默认 192.168.1.1
+    /// 图传（FYD）地址：手机连图传热点后的网关，默认 192.168.1.1
     private var fydHost = "192.168.1.1"
-    private var telemetryPort: UInt16 = 14550
 
     // MARK: - 视频层
     private let fullMap = BingMapUIView(frame: .zero)
@@ -54,7 +52,6 @@ final class FlyViewController: UIViewController {
     private let dLabel = makeLabel("D: --", size: 12, weight: .semibold, mono: true)
 
     // MARK: - 右栏
-    private let modeSwitchBtn = UIButton(type: .custom)
     private let shutterBtn = UIButton(type: .custom)
     private let shutterInner = UIView()
     private let galleryBtn = GlassButton(iconName: "ic_fullscreen_bottombar_playback", title: nil, size: 42)
@@ -73,7 +70,6 @@ final class FlyViewController: UIViewController {
     private var track: [(Double, Double)] = []
     private var lastTrack: (Double, Double)?
     private var miniMode = 0          // 0 = 小地图，1 = 姿态球
-    private var shootMode = 0         // 0 = 拍照，1 = 录像
     private let zoomLevels: [CGFloat] = [1, 2, 4]
     private var zoomIdx = 0
     private var latestFrame: UIImage?
@@ -102,7 +98,7 @@ final class FlyViewController: UIViewController {
     }
 
     @objc private func onForeground() {
-        telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
+        telemetry.start()
         video.start()
         fyd.start(host: fydHost)
     }
@@ -211,16 +207,7 @@ final class FlyViewController: UIViewController {
     }
 
     private func setupRail() {
-        modeSwitchBtn.setTitle("拍照", for: .normal)
-        modeSwitchBtn.setTitleColor(.white, for: .normal)
-        modeSwitchBtn.titleLabel?.font = Theme.text(11, .bold)
-        modeSwitchBtn.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        modeSwitchBtn.layer.cornerRadius = 21
-        modeSwitchBtn.layer.borderWidth = 1
-        modeSwitchBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
-        modeSwitchBtn.addTarget(self, action: #selector(cycleShootMode), for: .touchUpInside)
-        view.addSubview(modeSwitchBtn)
-
+        // 图传模块没有内存卡卡槽：快门 = 把当前画面「截图」存进手机相册（图库也是读手机相册）
         shutterBtn.layer.borderWidth = 3
         shutterBtn.layer.borderColor = UIColor.white.cgColor
         shutterBtn.backgroundColor = UIColor.white.withAlphaComponent(0.15)
@@ -401,7 +388,6 @@ final class FlyViewController: UIViewController {
         shutterBtn.frame = CGRect(x: cx - shutterS / 2, y: shutterY, width: shutterS, height: shutterS)
         shutterBtn.layer.cornerRadius = shutterS / 2
         layoutShutterInner()
-        modeSwitchBtn.frame = CGRect(x: cx - 21, y: shutterY - 54, width: 42, height: 42)
         galleryBtn.frame = CGRect(x: cx - 21, y: shutterY + shutterS + 12, width: 42, height: 42)
         zoomBtn.frame = CGRect(x: shutterBtn.frame.minX - 52, y: shutterBtn.frame.midY - 20, width: 40, height: 40)
     }
@@ -415,18 +401,10 @@ final class FlyViewController: UIViewController {
     private func layoutShutterInner() {
         let s = shutterBtn.bounds.width
         guard s > 1 else { return }
-        if shootMode == 1 {
-            // 录像：红色圆角方块
-            let side = s * 0.40
-            shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
-            shutterInner.layer.cornerRadius = 5
-            shutterInner.backgroundColor = Theme.red
-        } else {
-            let side = s * 0.74
-            shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
-            shutterInner.layer.cornerRadius = side / 2
-            shutterInner.backgroundColor = .white
-        }
+        let side = s * 0.74
+        shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
+        shutterInner.layer.cornerRadius = side / 2
+        shutterInner.backgroundColor = .white
     }
 
     private func applyHudVisibility() {
@@ -436,8 +414,8 @@ final class FlyViewController: UIViewController {
         miniToggleBtn.isHidden = !showMini
         hLabel.isHidden = !showMini
         dLabel.isHidden = !showMini
-        // 图传只做自研 FYD：拍照/录像/快门/图库/变焦 都是 FYD 的真实指令
-        for v in [modeSwitchBtn, shutterBtn, galleryBtn, zoomBtn] {
+        // 右栏：快门（截图存相册）/ 图库（手机相册）/ 数码变焦
+        for v in [shutterBtn, galleryBtn, zoomBtn] {
             v.isHidden = mapExpanded || hudHidden
         }
         fullMap.isHidden = !mapExpanded
@@ -449,25 +427,16 @@ final class FlyViewController: UIViewController {
 
     private func startConnections() {
         fydHost = prefs.fydHost
-        telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
-        // 图传只保留自研 FYD：UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳
+        // 固定分工：WiFi 只连图传（自研 FYD：UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳），蓝牙只收遥测
+        telemetry.start()
         video.start()
         fyd.start(host: fydHost)
         updateSignals()
         view.setNeedsLayout()
     }
 
-    static func currentTransport() -> TelemetryReceiver.Transport {
-        switch Prefs.shared.telemetryMode {
-        case 1: return .tcp
-        case 2: return .ble
-        default: return .udp
-        }
-    }
-
-    private func reconnect(host newHost: String, port: UInt16) {
+    private func reconnect(host newHost: String) {
         fydHost = newHost
-        telemetryPort = port
         prefs.fydHost = newHost
         telemetry.stop()
         video.stop()
@@ -533,18 +502,6 @@ final class FlyViewController: UIViewController {
             .sink { [weak self] _ in self?.updateSignals() }
             .store(in: &bag)
 
-        fyd.$recording
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.layoutShutterInner() }
-            .store(in: &bag)
-
-        fyd.$lastAction
-            .receive(on: DispatchQueue.main)
-            .dropFirst()
-            .sink { [weak self] text in
-                if !text.isEmpty { self?.flashToast(text) }
-            }
-            .store(in: &bag)
     }
 
     // MARK: - 遥测 → HUD
@@ -759,25 +716,28 @@ final class FlyViewController: UIViewController {
         flashToast(z == 1 ? "数码变焦 1X（原始画面）" : "数码变焦 \(Int(z))X（软件裁切画面中心）")
     }
 
-    @objc private func cycleShootMode() {
-        shootMode = shootMode == 0 ? 1 : 0
-        modeSwitchBtn.setTitle(shootMode == 0 ? "拍照" : "录像", for: .normal)
-        layoutShutterInner()
-        SoundFX.shared.click()
-        flashToast(shootMode == 0 ? "已切到拍照模式（按快门发拍照指令）" : "已切到录像模式（按快门开始/停止录像）")
+    /// 快门 = 截图：把当前显示的那一帧图传（含数码变焦裁切）存进手机相册。
+    /// FYD 图传模块没有内存卡卡槽，相机侧没有可存照片的地方，也不发拍照指令。
+    @objc private func shutterTapped() {
+        guard let f = latestFrame else {
+            SoundFX.shared.click()
+            flashToast("还没有图传画面，无法截图")
+            return
+        }
+        let img = zoomed(f, zoom: zoomLevels[zoomIdx])
+        SoundFX.shared.shutter()
+        flashShot()
+        // 回调 selector 必须是系统写死的 image:didFinishSavingWithError:contextInfo:（方法名就叫 image）
+        UIImageWriteToSavedPhotosAlbum(img, self,
+            #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
     }
 
-    @objc private func shutterTapped() {
-        if shootMode == 0 {
-            fyd.takePhoto()
-            SoundFX.shared.shutter()
-            flashShot()
-            flashToast("拍照指令已发送")
+    /// UIImageWriteToSavedPhotosAlbum 的回调（系统首次会自动弹「允许添加照片到相册」）
+    @objc private func image(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeMutableRawPointer?) {
+        if let e = error {
+            flashToast("截图保存失败：\(e.localizedDescription)")
         } else {
-            let starting = !fyd.recording
-            fyd.toggleRecording()
-            SoundFX.shared.click()
-            flashToast(starting ? "录像中…" : "录像已停止")
+            flashToast("已截图，保存到手机相册")
         }
     }
 
@@ -790,9 +750,8 @@ final class FlyViewController: UIViewController {
         SoundFX.shared.click()
         let vc = SettingsViewController()
         vc.host = fydHost
-        vc.telemetryPort = telemetryPort
-        vc.onApply = { [weak self] newHost, newPort in
-            self?.reconnect(host: newHost, port: newPort)
+        vc.onApply = { [weak self] newHost in
+            self?.reconnect(host: newHost)
         }
         vc.onDisconnect = { [weak self] in
             self?.disconnectAll()
@@ -812,7 +771,8 @@ final class FlyViewController: UIViewController {
 
     @objc private func openGallery() {
         SoundFX.shared.click()
-        let vc = GalleryViewController(host: fydHost)
+        // 不再读相机 SD 卡（FTP）：直接看手机相册
+        let vc = PhotoGalleryViewController()
         vc.modalPresentationStyle = .fullScreen
         present(vc, animated: true, completion: nil)
     }

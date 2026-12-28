@@ -13,20 +13,19 @@
 		7A00000000000000000000004 /* BingMiniMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000004 /* BingMiniMapView.swift */; };
 		7A00000000000000000000005 /* BleLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000005 /* BleLink.swift */; };
 		7A00000000000000000000006 /* EspTelemetryParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000006 /* EspTelemetryParser.swift */; };
-		7A00000000000000000000007 /* FTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000007 /* FTPClient.swift */; };
-		7A00000000000000000000008 /* FlyViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000008 /* FlyViewController.swift */; };
-		7A00000000000000000000009 /* FydControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000009 /* FydControl.swift */; };
-		7A0000000000000000000000A /* GalleryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000A /* GalleryViewController.swift */; };
-		7A0000000000000000000000B /* MavlinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000B /* MavlinkParser.swift */; };
-		7A0000000000000000000000C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000C /* Models.swift */; };
-		7A0000000000000000000000D /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000D /* Prefs.swift */; };
-		7A0000000000000000000000E /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000E /* SettingsViewController.swift */; };
-		7A0000000000000000000000F /* SocketSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000F /* SocketSupport.swift */; };
-		7A00000000000000000000010 /* SoundFX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000010 /* SoundFX.swift */; };
-		7A00000000000000000000011 /* TelemetryReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000011 /* TelemetryReceiver.swift */; };
-		7A00000000000000000000012 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000012 /* Theme.swift */; };
-		7A00000000000000000000013 /* VideoReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000013 /* VideoReceiver.swift */; };
-		7A00000000000000000000014 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000014 /* Widgets.swift */; };
+		7A00000000000000000000007 /* FlyViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000007 /* FlyViewController.swift */; };
+		7A00000000000000000000008 /* FydControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000008 /* FydControl.swift */; };
+		7A00000000000000000000009 /* MavlinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000009 /* MavlinkParser.swift */; };
+		7A0000000000000000000000A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000A /* Models.swift */; };
+		7A0000000000000000000000B /* PhotoGalleryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000B /* PhotoGalleryViewController.swift */; };
+		7A0000000000000000000000C /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000C /* Prefs.swift */; };
+		7A0000000000000000000000D /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000D /* SettingsViewController.swift */; };
+		7A0000000000000000000000E /* SocketSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000E /* SocketSupport.swift */; };
+		7A0000000000000000000000F /* SoundFX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000000F /* SoundFX.swift */; };
+		7A00000000000000000000010 /* TelemetryReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000010 /* TelemetryReceiver.swift */; };
+		7A00000000000000000000011 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000011 /* Theme.swift */; };
+		7A00000000000000000000012 /* VideoReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000012 /* VideoReceiver.swift */; };
+		7A00000000000000000000013 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A00000000000000000000013 /* Widgets.swift */; };
 		7B00000000000000000000001 /* ae_box.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000001 /* ae_box.png */; };
 		7B00000000000000000000002 /* att_ball.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000002 /* att_ball.png */; };
 		7B00000000000000000000003 /* fmd_camera_icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B00000000000000000000003 /* fmd_camera_icon.png */; };
@@ -143,20 +142,19 @@
 		6A00000000000000000000004 /* BingMiniMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BingMiniMapView.swift; sourceTree = "<group>"; };
 		6A00000000000000000000005 /* BleLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleLink.swift; sourceTree = "<group>"; };
 		6A00000000000000000000006 /* EspTelemetryParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EspTelemetryParser.swift; sourceTree = "<group>"; };
-		6A00000000000000000000007 /* FTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPClient.swift; sourceTree = "<group>"; };
-		6A00000000000000000000008 /* FlyViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyViewController.swift; sourceTree = "<group>"; };
-		6A00000000000000000000009 /* FydControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FydControl.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000A /* GalleryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryViewController.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000B /* MavlinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MavlinkParser.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000D /* Prefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prefs.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000E /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
-		6A0000000000000000000000F /* SocketSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocketSupport.swift; sourceTree = "<group>"; };
-		6A00000000000000000000010 /* SoundFX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundFX.swift; sourceTree = "<group>"; };
-		6A00000000000000000000011 /* TelemetryReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryReceiver.swift; sourceTree = "<group>"; };
-		6A00000000000000000000012 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
-		6A00000000000000000000013 /* VideoReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReceiver.swift; sourceTree = "<group>"; };
-		6A00000000000000000000014 /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
+		6A00000000000000000000007 /* FlyViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyViewController.swift; sourceTree = "<group>"; };
+		6A00000000000000000000008 /* FydControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FydControl.swift; sourceTree = "<group>"; };
+		6A00000000000000000000009 /* MavlinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MavlinkParser.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000B /* PhotoGalleryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGalleryViewController.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000C /* Prefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prefs.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000D /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000E /* SocketSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocketSupport.swift; sourceTree = "<group>"; };
+		6A0000000000000000000000F /* SoundFX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundFX.swift; sourceTree = "<group>"; };
+		6A00000000000000000000010 /* TelemetryReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryReceiver.swift; sourceTree = "<group>"; };
+		6A00000000000000000000011 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		6A00000000000000000000012 /* VideoReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReceiver.swift; sourceTree = "<group>"; };
+		6A00000000000000000000013 /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
 		6B00000000000000000000001 /* ae_box.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ae_box.png; sourceTree = "<group>"; };
 		6B00000000000000000000002 /* att_ball.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = att_ball.png; sourceTree = "<group>"; };
 		6B00000000000000000000003 /* fmd_camera_icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fmd_camera_icon.png; sourceTree = "<group>"; };
@@ -294,20 +292,19 @@
 				6A00000000000000000000004 /* BingMiniMapView.swift */,
 				6A00000000000000000000005 /* BleLink.swift */,
 				6A00000000000000000000006 /* EspTelemetryParser.swift */,
-				6A00000000000000000000007 /* FTPClient.swift */,
-				6A00000000000000000000008 /* FlyViewController.swift */,
-				6A00000000000000000000009 /* FydControl.swift */,
-				6A0000000000000000000000A /* GalleryViewController.swift */,
-				6A0000000000000000000000B /* MavlinkParser.swift */,
-				6A0000000000000000000000C /* Models.swift */,
-				6A0000000000000000000000D /* Prefs.swift */,
-				6A0000000000000000000000E /* SettingsViewController.swift */,
-				6A0000000000000000000000F /* SocketSupport.swift */,
-				6A00000000000000000000010 /* SoundFX.swift */,
-				6A00000000000000000000011 /* TelemetryReceiver.swift */,
-				6A00000000000000000000012 /* Theme.swift */,
-				6A00000000000000000000013 /* VideoReceiver.swift */,
-				6A00000000000000000000014 /* Widgets.swift */,
+				6A00000000000000000000007 /* FlyViewController.swift */,
+				6A00000000000000000000008 /* FydControl.swift */,
+				6A00000000000000000000009 /* MavlinkParser.swift */,
+				6A0000000000000000000000A /* Models.swift */,
+				6A0000000000000000000000B /* PhotoGalleryViewController.swift */,
+				6A0000000000000000000000C /* Prefs.swift */,
+				6A0000000000000000000000D /* SettingsViewController.swift */,
+				6A0000000000000000000000E /* SocketSupport.swift */,
+				6A0000000000000000000000F /* SoundFX.swift */,
+				6A00000000000000000000010 /* TelemetryReceiver.swift */,
+				6A00000000000000000000011 /* Theme.swift */,
+				6A00000000000000000000012 /* VideoReceiver.swift */,
+				6A00000000000000000000013 /* Widgets.swift */,
 				6D0000000000000000000001 /* Info.plist */,
 				6C00000000000000000000002 /* LaunchScreen.storyboard */,
 				6C00000000000000000000001 /* Assets.xcassets */,
@@ -614,20 +611,19 @@
 				7A00000000000000000000004 /* BingMiniMapView.swift in Sources */,
 				7A00000000000000000000005 /* BleLink.swift in Sources */,
 				7A00000000000000000000006 /* EspTelemetryParser.swift in Sources */,
-				7A00000000000000000000007 /* FTPClient.swift in Sources */,
-				7A00000000000000000000008 /* FlyViewController.swift in Sources */,
-				7A00000000000000000000009 /* FydControl.swift in Sources */,
-				7A0000000000000000000000A /* GalleryViewController.swift in Sources */,
-				7A0000000000000000000000B /* MavlinkParser.swift in Sources */,
-				7A0000000000000000000000C /* Models.swift in Sources */,
-				7A0000000000000000000000D /* Prefs.swift in Sources */,
-				7A0000000000000000000000E /* SettingsViewController.swift in Sources */,
-				7A0000000000000000000000F /* SocketSupport.swift in Sources */,
-				7A00000000000000000000010 /* SoundFX.swift in Sources */,
-				7A00000000000000000000011 /* TelemetryReceiver.swift in Sources */,
-				7A00000000000000000000012 /* Theme.swift in Sources */,
-				7A00000000000000000000013 /* VideoReceiver.swift in Sources */,
-				7A00000000000000000000014 /* Widgets.swift in Sources */,
+				7A00000000000000000000007 /* FlyViewController.swift in Sources */,
+				7A00000000000000000000008 /* FydControl.swift in Sources */,
+				7A00000000000000000000009 /* MavlinkParser.swift in Sources */,
+				7A0000000000000000000000A /* Models.swift in Sources */,
+				7A0000000000000000000000B /* PhotoGalleryViewController.swift in Sources */,
+				7A0000000000000000000000C /* Prefs.swift in Sources */,
+				7A0000000000000000000000D /* SettingsViewController.swift in Sources */,
+				7A0000000000000000000000E /* SocketSupport.swift in Sources */,
+				7A0000000000000000000000F /* SoundFX.swift in Sources */,
+				7A00000000000000000000010 /* TelemetryReceiver.swift in Sources */,
+				7A00000000000000000000011 /* Theme.swift in Sources */,
+				7A00000000000000000000012 /* VideoReceiver.swift in Sources */,
+				7A00000000000000000000013 /* Widgets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

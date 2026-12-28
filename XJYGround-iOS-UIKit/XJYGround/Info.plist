@@ -32,9 +32,13 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>需要蓝牙连接 ESP32 接收飞控遥测（MAVLink），这样手机 WiFi 可以专心连图传相机。</string>
+	<string>需要蓝牙连接 ESP32（ESP32-FC-TELEM）接收飞控遥测（MAVLink + JSON），这样手机 WiFi 可以专心连图传。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>需要访问本地网络：连接无人机相机热点（FYD 图传，TCP 5252/2222、UDP 5555/2224、FTP 21）并接收飞控遥测。</string>
+	<string>需要访问本地网络：连接无人机图传热点（自研 FYD 图传，UDP 5555/2224 收画面，TCP 5252/2222 握手）。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>按快门时把当前图传画面截图保存到手机相册（图传模块没有内存卡）。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>图库需要读取手机相册，显示保存的图传截图。</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIUserInterfaceStyle</key>

@@ -8,13 +8,14 @@ final class ClosureTarget: NSObject {
     @objc func fire(_ sender: Any) { handler(sender) }
 }
 
-/// 设置面板：仿 DJI GO 4 的七页结构（状态 / 参数 / 遥控 / 图传 / 电池 / 相机 / 通用）
-/// 每一项都绑定真实遥测或真实指令，没有数据时显示「--」
+/// 设置面板：六页结构（状态 / 参数 / 遥控 / 图传 / 电池 / 通用）。
+/// 不再有「相机」页和任何相机设置：图传固定用自研 FYD，遥测固定走蓝牙 BLE，手机 WiFi 只管图传。
+/// 每一项都绑定真实遥测，没有数据时显示「--」
 final class SettingsViewController: UIViewController {
 
     var host: String = "192.168.1.1"
-    var telemetryPort: UInt16 = 14550
-    var onApply: ((String, UInt16) -> Void)?
+    /// 应用并连接：只回传图传地址（遥测固定蓝牙，没有端口可配）
+    var onApply: ((String) -> Void)?
     var onDisconnect: (() -> Void)?
 
     private let telemetry = TelemetryReceiver.shared
@@ -25,7 +26,7 @@ final class SettingsViewController: UIViewController {
     private let header = UIView()
     private let titleLabel = makeLabel("设置", size: 16, weight: .bold)
     private let closeButton = GlassButton(iconName: nil, title: "关闭", size: 34)
-    private let segmented = UISegmentedControl(items: ["状态", "参数", "遥控", "图传", "电池", "相机", "通用"])
+    private let segmented = UISegmentedControl(items: ["状态", "参数", "遥控", "图传", "电池", "通用"])
     private let scroll = UIScrollView()
     private let stack = UIStackView()
 
@@ -37,7 +38,6 @@ final class SettingsViewController: UIViewController {
     private var bag = Set<AnyCancellable>()
 
     private var hostField: UITextField?
-    private var portField: UITextField?
     private var paramNameField: UITextField?
     private var paramValueField: UITextField?
     private var bleStatusLabel: UILabel?
@@ -64,9 +64,7 @@ final class SettingsViewController: UIViewController {
         telemetry.$statusText
             .receive(on: DispatchQueue.main)
             .sink { [weak self] text in
-                guard let self = self else { return }
-                guard Prefs.shared.telemetryMode == 2 else { return }
-                self.bleStatusLabel?.text = text
+                self?.bleStatusLabel?.text = text
             }
             .store(in: &bag)
     }
@@ -137,7 +135,6 @@ final class SettingsViewController: UIViewController {
         targets.removeAll()
         chart = nil
         hostField = nil
-        portField = nil
         paramNameField = nil
         paramValueField = nil
 
@@ -147,7 +144,6 @@ final class SettingsViewController: UIViewController {
         case 2: buildRCPage()
         case 3: buildVideoPage()
         case 4: buildBatteryPage()
-        case 5: buildCameraPage()
         default: buildGeneralPage()
         }
 
@@ -366,9 +362,8 @@ final class SettingsViewController: UIViewController {
         }
         rows.append(infoRow("rssi", "信号强度（RC_CHANNELS）"))
         rows.append(infoRow("bt", "蓝牙链路（手机 ↔ ESP32）"))
-        rows.append(infoRow("air", "空中链路（机上 ↔ 地面）"))
         stack.addArrangedSubview(card(rows))
-        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)，只有 NUS 原始流里才有；飞控没发该消息时显示「--」。蓝牙链路由 iOS 自己 readRSSI 读取；新 ESP32_MAVLink_BLE 固件直连飞控串口，不再有「机上 ↔ 地面」那一跳，空中链路显示「--」属正常。"))
+        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)，只有 NUS 原始流里才有；飞控没发该消息时显示「--」。蓝牙链路由 iOS 自己 readRSSI 读取。遥测固定走蓝牙，不再有 WiFi 中继那一跳。"))
     }
 
     // MARK: - 页 3：图传
@@ -391,15 +386,7 @@ final class SettingsViewController: UIViewController {
         chart = c
         stack.addArrangedSubview(card([c]))
 
-        stack.addArrangedSubview(sectionTitle("图传指令（HN 5252）"))
-        let hd = actionButton("切高清（CH1）") { SoundFX.shared.click(); FydControl.shared.setResolution(hd: true) }
-        let sd = actionButton("切标清（CH2）", color: Theme.yellow) { SoundFX.shared.click(); FydControl.shared.setResolution(hd: false) }
-        stack.addArrangedSubview(card([hd, sd]))
-
-        stack.addArrangedSubview(toggleRow("语音对讲", isOn: fyd.voiceOn) { on in
-            SoundFX.shared.click()
-            FydControl.shared.setVoice(on)
-        })
+        stack.addArrangedSubview(hint("图传固定用自研 FYD，不提供任何相机设置/图传指令：手机 WiFi 连图传热点（默认 192.168.1.1）自动收画面，快门把当前画面截图存手机相册。"))
     }
 
     // MARK: - 页 4：电池
@@ -412,7 +399,6 @@ final class SettingsViewController: UIViewController {
             infoRow("cur", "电流"),
             infoRow("cells", "电芯电压"),
             infoRow("temp", "温度"),
-            infoRow("cambat", "相机回报电量"),
         ]))
 
         stack.addArrangedSubview(sectionTitle("告警阈值（真实影响语音与自动返航）"))
@@ -430,42 +416,7 @@ final class SettingsViewController: UIViewController {
         ]))
     }
 
-    // MARK: - 页 5：相机
-
-    private func buildCameraPage() {
-        stack.addArrangedSubview(sectionTitle("相机状态"))
-        stack.addArrangedSubview(card([
-            infoRow("camres", "分辨率", value: fyd.cameraResolution),
-            infoRow("rec", "录像", value: fyd.recording ? "录制中" : "未录制"),
-            infoRow("voice", "语音对讲", value: fyd.voiceOn ? "开" : "关"),
-            infoRow("lastact", "最近动作", value: fyd.lastAction),
-        ]))
-
-        stack.addArrangedSubview(sectionTitle("操作"))
-        let photo = actionButton("拍照") {
-            SoundFX.shared.shutter()
-            FydControl.shared.takePhoto()
-        }
-        let rec = actionButton("开始 / 停止录像", color: Theme.red) {
-            SoundFX.shared.click()
-            FydControl.shared.toggleRecording()
-        }
-        let cam = actionButton("切换镜头", color: Theme.yellow) {
-            SoundFX.shared.click()
-            FydControl.shared.switchCamera()
-        }
-        let hd = actionButton("分辨率：高清") {
-            SoundFX.shared.click()
-            FydControl.shared.setResolution(hd: true)
-        }
-        let sd = actionButton("分辨率：标清", color: Theme.yellow) {
-            SoundFX.shared.click()
-            FydControl.shared.setResolution(hd: false)
-        }
-        stack.addArrangedSubview(card([photo, rec, cam, hd, sd]))
-    }
-
-    // MARK: - 页 6：通用
+    // MARK: - 页 5：通用
 
     private func buildGeneralPage() {
         stack.addArrangedSubview(sectionTitle("显示"))
@@ -496,56 +447,33 @@ final class SettingsViewController: UIViewController {
             SoundFX.shared.click()
         })
 
-        stack.addArrangedSubview(sectionTitle("遥测链路"))
-        let trSeg = UISegmentedControl(items: ["UDP 监听", "TCP 连接", "蓝牙 BLE"])
-        let modeIdx = min(max(Prefs.shared.telemetryMode, 0), 2)
-        trSeg.selectedSegmentIndex = modeIdx
-        trSeg.selectedSegmentTintColor = Theme.green
-        trSeg.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let trTarget = ClosureTarget { sender in
-            if let s = sender as? UISegmentedControl {
-                SoundFX.shared.click()
-                Prefs.shared.telemetryMode = s.selectedSegmentIndex
-            }
-        }
-        targets.append(trTarget)
-        trSeg.addTarget(trTarget, action: #selector(ClosureTarget.fire(_:)), for: .valueChanged)
+        stack.addArrangedSubview(sectionTitle("蓝牙遥测"))
         let bleStatus = makeLabel("蓝牙：未启动", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.7))
         bleStatusLabel = bleStatus
-        let rescan = actionButton("重新扫描蓝牙") { [weak self] in
+        let rescan = actionButton("重新扫描蓝牙") {
             SoundFX.shared.click()
-            guard Prefs.shared.telemetryMode == 2 else {
-                self?.bleStatusLabel?.text = "先把上面的遥测方式切到「蓝牙 BLE」"
-                return
-            }
             TelemetryReceiver.shared.restartBLE()
         }
         stack.addArrangedSubview(card([
-            makeLabel("MAVLink 遥测方式", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            trSeg,
-            makeLabel("UDP 监听：飞控/中继往手机发（QGC 默认 14550）。TCP 连接：App 主动连对端（SITL / mavlink-router 常 5760）。蓝牙 BLE（默认）：连 ESP32-FC-TELEM 固件（ESP32_MAVLink_BLE.ino），同一条连接上同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测，手机 WiFi 专心连图传相机。",
+            makeLabel("遥测固定走蓝牙 BLE（连 ESP32-FC-TELEM，固件 ESP32_MAVLink_BLE.ino）", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
+            makeLabel("同一条蓝牙连接同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测；手机 WiFi 只用来连图传。没有 UDP / TCP / 中继选项。",
                       size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
             bleStatus,
             rescan,
         ]))
 
-        stack.addArrangedSubview(sectionTitle("连接设置"))
-        let (row1, hf) = fieldRow("相机/图传地址（手机连相机热点后的网关）", value: host)
-        let (row2, pf) = fieldRow("遥测 UDP 端口", value: "\(telemetryPort)", keyboard: .numberPad)
+        stack.addArrangedSubview(sectionTitle("图传连接"))
+        let (row1, hf) = fieldRow("图传地址（手机连图传热点后的网关）", value: host)
         hostField = hf
-        portField = pf
-        stack.addArrangedSubview(card([row1, row2]))
+        stack.addArrangedSubview(card([row1]))
 
         let apply = actionButton("应用并连接") { [weak self] in
             guard let self = self else { return }
             SoundFX.shared.confirm()
             let h = (self.hostField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let p = (self.portField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let newHost = h.isEmpty ? "192.168.1.1" : h
-            let newPort = UInt16(p.isEmpty ? "14550" : p) ?? 14550
             self.host = newHost
-            self.telemetryPort = newPort
-            self.onApply?(newHost, newPort)
+            self.onApply?(newHost)
             self.dismiss(animated: true, completion: nil)
         }
         let off = actionButton("断开连接", color: Theme.red) { [weak self] in
@@ -555,7 +483,7 @@ final class SettingsViewController: UIViewController {
         }
         stack.addArrangedSubview(card([apply, off]))
 
-        stack.addArrangedSubview(hint("图传固定走自研 FYD：手机 WiFi 连相机热点（默认 192.168.1.1），App 收图传 UDP 5555（HN）/ 2224（杰理），并用 TCP 5252 握手（8/10 → 0.5s 初始化 → 2s/5s/10s 三次握手，15s 没握上自动重连）、每秒心跳 14；拍照/录像/图库/变焦全部是 FYD 真实指令。遥测默认走蓝牙 BLE，手机 WiFi 专心留给图传。小地图瓦片来自 Bing，首次加载需联网。"))
+        stack.addArrangedSubview(hint("两条链路固定分工：手机 WiFi 只连图传（自研 FYD，默认 192.168.1.1），手机蓝牙只收遥测（ESP32_MAVLink_BLE.ino）。相机侧没有任何可调参数——图传模块没有内存卡，拍照=主界面快门截图存手机相册，图库=读手机相册。小地图瓦片来自 Bing，首次加载需联网。"))
     }
 
     // MARK: - 实时刷新
@@ -632,15 +560,8 @@ final class SettingsViewController: UIViewController {
         }
 
         set("temp", t.tempC == nil ? "--" : String(format: "%.1f℃", t.tempC!))
-        set("cambat", fyd.batteryFromCamera == nil ? "--" : "\(fyd.batteryFromCamera!)%")
         set("rssi", t.rcRssi == nil ? "--" : "\(t.rcRssi!)%")
         set("bt", telemetry.bleRssi == nil ? "--" : "\(telemetry.bleRssi!) dBm")
-        if let air = t.linkRssi {
-            let loss = t.linkLoss == nil ? "" : String(format: " / 丢 %.0f%%", t.linkLoss!)
-            set("air", "\(air) dBm" + loss)
-        } else {
-            set("air", "--")
-        }
 
         if let raw = t.rcRaw, raw.count >= 8 {
             for i in 0..<8 {
@@ -661,11 +582,6 @@ final class SettingsViewController: UIViewController {
         set("res", video.frameWidth > 0 ? "\(video.frameWidth)×\(video.frameHeight)" : "--")
         set("kbps", "\(video.bitrateKbps) kbps")
         set("count", "\(video.frameCount)")
-
-        set("camres", fyd.cameraResolution)
-        set("rec", fyd.recording ? "录制中" : "未录制")
-        set("voice", fyd.voiceOn ? "开" : "关")
-        set("lastact", fyd.lastAction.isEmpty ? "--" : fyd.lastAction)
 
         if let l = live["paramlist"] {
             if t.params.isEmpty {
