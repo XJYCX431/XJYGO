@@ -66,7 +66,10 @@ final class BleLink: NSObject {
     func start() {
         if central == nil {
             say("蓝牙：正在启动…")
-            central = CBCentralManager(delegate: self, queue: DispatchQueue.main)
+            // 初始化就会弹系统「蓝牙」权限框（文案 = Info.plist 的 NSBluetoothAlwaysUsageDescription）；
+            // ShowPowerAlertKey：蓝牙没开时系统直接弹「打开蓝牙」提示
+            central = CBCentralManager(delegate: self, queue: DispatchQueue.main,
+                                       options: [CBCentralManagerOptionShowPowerAlertKey: true])
             return   // 等 centralManagerDidUpdateState 回调再扫
         }
         scanIfReady()
@@ -122,7 +125,7 @@ final class BleLink: NSObject {
         guard let c = central else { return }
         guard c.state == .poweredOn else {
             switch c.state {
-            case .unauthorized: say("蓝牙：未授权（系统设置里给本 App 打开蓝牙）")
+            case .unauthorized: say("蓝牙：未授权扫描周边 BLE 设备（系统设置 → 本 App → 打开蓝牙）")
             case .poweredOff:   say("蓝牙：系统蓝牙已关闭")
             case .unsupported:  say("蓝牙：这台设备不支持 BLE")
             default:            say("蓝牙：等待系统就绪…")

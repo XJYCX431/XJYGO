@@ -32,7 +32,9 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>需要蓝牙连接 ESP32（ESP32-FC-TELEM）接收飞控遥测（MAVLink + JSON），这样手机 WiFi 可以专心连图传。</string>
+	<string>需要蓝牙权限来扫描周边 BLE 设备并连接 ESP32-FC-TELEM，接收飞控遥测（MAVLink + JSON）；手机 WiFi 专心连图传。</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>需要蓝牙权限来扫描周边 BLE 设备并连接 ESP32-FC-TELEM，接收飞控遥测。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要访问本地网络：连接无人机图传热点（自研 FYD 图传，UDP 5555/2224 收画面，TCP 5252/2222 握手）。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
