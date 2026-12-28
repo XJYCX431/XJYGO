@@ -82,7 +82,16 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 | 右栏 图库 | FTP 列相机 SD 卡、点文件下载预览 | `GalleryViewController` + `FTPClient`（`FTPX / 12345678`，端口 21） |
 | 右栏 1X | 数码变焦 1X → 2X → 4X（软件中心裁切，不改相机） | `FlyViewController.zoomed(_:zoom:)` |
 
-说明：
+### 图传来源三选一（设置 → 图传 → 图传来源，切完点「应用并连接」）
+
+| 来源 | 手机 WiFi 连谁 | 取流方式 | 界面上的变化 |
+|---|---|---|---|
+| **自研 FYD**（默认） | 相机热点 `192.168.1.1` | UDP `5555`/`2224` 收帧 + TCP `5252`/`2222` 握手心跳 | 全部按钮可用（拍照/录像切换、快门、图库、1X 变焦） |
+| **GoPro HERO3 直连** | GoPro 的 WiFi（`10.5.5.x`，密码在相机里设） | `http://10.5.5.9:8080/live/amba.m3u8`，内核 0 自解 H.264 / 内核 1 WKWebView（设置 → 图传里切） | 画面层换成 `GoProVideoView`；FYD 私有的拍照/录像/图库/变焦按钮**整组隐藏**（GoPro 没有这些私有指令，不做假控件）；顶栏图传信号：出画面 4 格 |
+| **ESP32 中继** | `F1-GS` 热点 | `F1LinkVideoView` 收 UDP `5600` MPEG-TS | 同上隐藏 FYD 按钮；图传信号：收包 3 格 |
+
+- GoPro 起播/报错文字（如「GoPro 图传已出画面」「m3u8 拉取失败」）会以 toast 弹出来，同时 `GoProVideoView` 画面里也有诊断面板（点一下收起）。
+- GoPro HERO3 的直播流只有画面没有声音、延迟 1–3 秒；手机连 GoPro WiFi 时**遥测照样走 BLE**，不受影响。
 - 遥测默认走 **BLE**（`Prefs.telemetryMode = 2`），手机 WiFi 专心连相机热点。
 - 所有数值没收到时一律显示 `--`，不编数字（不做假控件）。
 - 界面为纯代码 frame 布局，无 Storyboard / AutoLayout 约束；横竖屏都会按 `bounds` 重排。

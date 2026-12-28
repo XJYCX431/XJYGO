@@ -158,8 +158,10 @@ final class GoProVideoView: UIView {
         layer.addSublayer(p.displayLayer)
 
         p.onLog = { [weak self] text in
-            guard let self = self else { return }
-            self.showDiag("自解 H.264：\(text)")
+            // onLog 可能从解封装/下载线程回调，UI 一律回主线程
+            DispatchQueue.main.async {
+                self?.showDiag("自解 H.264：\(text)")
+            }
         }
         p.onFirstFrame = { [weak self] in
             guard let self = self else { return }
