@@ -14,6 +14,27 @@ enum StreamMode: String {
     }
 }
 
+/// 新 ESP32 固件（ESP32_MAVLink_BLE.ino）JSON 里的 IMU 数据：HIGHRES_IMU / RAW_IMU / SCALED_IMU
+struct ImuSample: Equatable {
+    var ax: Double = 0, ay: Double = 0, az: Double = 0
+    var gx: Double = 0, gy: Double = 0, gz: Double = 0
+    var mx: Double = 0, my: Double = 0, mz: Double = 0
+    var tempC: Double?
+    /// "HIGHRES_IMU"（m/s²、rad/s、高斯）或 "RAW_IMU" / "SCALED_IMU"（飞控原始整数）
+    var source: String = ""
+}
+
+/// 新 ESP32 固件 JSON 的 "link" 块：固件自己数出来的串口/BLE 链路质量（真实计数，不是估算）
+struct EspLinkStats: Equatable {
+    var rxBytes: UInt32 = 0      // 飞控串口收到字节
+    var frames: UInt32 = 0       // 有效 MAVLink 帧
+    var crcErrors: UInt32 = 0    // CRC 错
+    var bleDrop: UInt32 = 0      // BLE 发不出去丢的字节
+    var mtu: UInt16 = 23         // 协商出来的 MTU
+    var boardMs: UInt32 = 0      // 固件开机毫秒（JSON 的 t）
+    var lastJsonAt: Date?
+}
+
 struct Telemetry: Equatable {
     var lat: Double?
     var lon: Double?
@@ -46,6 +67,14 @@ struct Telemetry: Equatable {
     var linkRssi: Int?
     /// 空中链路丢包率（NAMED_VALUE_FLOAT "wl_loss"，0~100）
     var linkLoss: Double?
+    /// 油门百分比（VFR_HUD throttle / JSON hud.thr）
+    var throttle: Double?
+    /// 气压高度（JSON hri.pa，米）
+    var baroAlt: Double?
+    /// IMU 原始数据（新 ESP32 固件 JSON 的 hri / raw / sc1）
+    var imu: ImuSample?
+    /// 新 ESP32 固件自己统计的链路计数（JSON 的 link 块）
+    var esp: EspLinkStats?
 
     static let empty = Telemetry()
 }

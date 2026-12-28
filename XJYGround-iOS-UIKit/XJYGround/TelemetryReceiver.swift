@@ -2,8 +2,13 @@ import Foundation
 import Combine
 import Darwin
 
-/// 接收 ESP32 中继转发来的 MAVLink 遥测：UDP 14550（QGC 标准端口）。
-/// 支持 MAVLink v1(0xFE) / v2(0xFD)，解析 HEARTBEAT / SYS_STATUS / GPS / 姿态 / 速度等标准消息。
+/// 遥测接收。三条链路任选：
+///   - UDP 14550 / TCP：MAVLink 原始字节流（QGC 标准端口）
+///   - BLE：ESP32 固件 `ESP32_MAVLink_BLE.ino`，同一条连接上同时收
+///     ① NUS notify 的 MAVLink 原始流（交 `MavlinkParser`）
+///     ② JSON 服务 notify 的结构化遥测（交 `EspTelemetryParser`）
+///     两路合并：JSON 有的字段（姿态/IMU/HUD/GPS/心跳/链路计数）以 JSON 为准，
+///     电池 SYS_STATUS、RC_CHANNELS、STATUSTEXT 这类只有原始流里才有（JSON 不带）。
 final class TelemetryReceiver: ObservableObject {
 
     /// iOS 13 没有 @StateObject，用共享单例保证生命周期稳定
@@ -29,6 +34,13 @@ final class TelemetryReceiver: ObservableObject {
     enum Transport: Int { case udp = 0, tcp = 1, ble = 2 }
     private var ble: BleLink?
     private var parser = MavlinkParser()
+    /// NUS 原始 MAVLink 流解析出来的状态快照
+    private var rawTel = Telemetry.empty
+    /// JSON 结构化遥测解析器 + 它给出的状态快照
+    private var jsonParser = EspTelemetryParser()
+    private var jsonTel = Telemetry.empty
+    /// 当前是不是 BLE 链路（只影响状态文字）
+    private var usingBLE = false
     private var datagramCount = 0
     private var hello: DispatchSourceTimer?
 
@@ -65,6 +77,10 @@ final class TelemetryReceiver: ObservableObject {
         stopLocked()
         self.port = port
         self.parser = MavlinkParser()
+        self.rawTel = .empty
+        self.jsonParser.reset()
+        self.jsonTel = .empty
+        self.usingBLE = false
         let c = TCPClient(host: targetHost, port: port, label: "MAV-TCP", queue: queue)
         c.onConnected = { [weak self] in
             DispatchQueue.main.async {
@@ -149,6 +165,10 @@ final class TelemetryReceiver: ObservableObject {
         let link = ble ?? BleLink()
         ble = link
         parser = MavlinkParser()
+        rawTel = .empty
+        jsonParser.reset()
+        jsonTel = .empty
+        usingBLE = true
         datagramCount = 0
         rxDatagrams = 0
         rxFrames = 0
@@ -169,6 +189,14 @@ final class TelemetryReceiver: ObservableObject {
                 self.parse(data)
             }
         }
+        // 结构化 JSON 遥测（服务 7A1E0001，notify 特征 7A1E0002，会分片）
+        link.onJSON = { [weak self] data in
+            guard let self = self else { return }
+            self.queue.async {
+                self.datagramCount += 1
+                self.parseJSON(data)
+            }
+        }
         statusText = "蓝牙：启动中…"
         running = false
         link.start()
@@ -178,6 +206,10 @@ final class TelemetryReceiver: ObservableObject {
         stopLocked()
         self.port = port
         self.parser = MavlinkParser()
+        self.rawTel = .empty
+        self.jsonParser.reset()
+        self.jsonTel = .empty
+        self.usingBLE = false
         datagramCount = 0
         do {
             let s = try SocketSupport.makeUDPListener(port: port)
@@ -276,15 +308,61 @@ final class TelemetryReceiver: ObservableObject {
     private func parse(_ data: Data) {
         // 字节流喂给 MAVLink 解析器，解析器内部处理粘包 / 半包与字段合并
         let updated = parser.push(data)
+        if let fresh = updated {
+            rawTel = fresh
+            publishMerged(fromJSON: false)
+        }
         publishStats()
-        // 注意：不要写 `guard let t = t`——同作用域里 t 已经有定义，Swift 会报
-        // "Definition conflicts with previous value"，所以这里换名字解包。
-        guard let fresh = updated else { return }
+    }
+
+    /// BLE 的 JSON 服务：固件解好的结构化遥测（att / hri / raw / hud / gps / hb / link）
+    private func parseJSON(_ data: Data) {
+        if let fresh = jsonParser.push(data) {
+            jsonTel = fresh
+            publishMerged(fromJSON: true)
+        }
+        publishStats()
+    }
+
+    /// 两路遥测合并：JSON 有的字段覆盖原始流；电池/RC/事件文字保留原始流的
+    private func mergeTelemetry() -> Telemetry {
+        var t = rawTel
+        let j = jsonTel
+        if let v = j.roll      { t.roll = v }
+        if let v = j.pitch     { t.pitch = v }
+        if let v = j.heading   { t.heading = v }
+        if let v = j.alt       { t.alt = v }
+        if let v = j.speed     { t.speed = v }
+        if let v = j.climb     { t.climb = v }
+        if let v = j.throttle  { t.throttle = v }
+        if let v = j.baroAlt   { t.baroAlt = v }
+        if let v = j.sats      { t.sats = v }
+        if let v = j.fix       { t.fix = v }
+        if let v = j.hdop      { t.hdop = v }
+        if let v = j.lat       { t.lat = v }
+        if let v = j.lon       { t.lon = v }
+        if let v = j.imu       { t.imu = v }
+        if let v = j.esp       { t.esp = v }
+        if let v = j.customMode { t.customMode = v }
+        if let v = j.armed     { t.armed = v }
+        if let cm = t.customMode {
+            t.mode = MavlinkParser.modeName(cm, armed: t.armed == true)
+        }
+        return t
+    }
+
+    private func publishMerged(fromJSON: Bool) {
+        let merged = mergeTelemetry()
+        let bleOn = usingBLE
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.telemetry = fresh
+            self.telemetry = merged
             self.lastUpdate = Date()
-            self.statusText = "MAVLink 遥测正常"
+            if bleOn {
+                self.statusText = fromJSON ? "蓝牙遥测正常 · ESP32 JSON + MAVLink" : "蓝牙遥测正常 · NUS MAVLink"
+            } else {
+                self.statusText = "MAVLink 遥测正常"
+            }
         }
     }
 
@@ -294,8 +372,9 @@ final class TelemetryReceiver: ObservableObject {
     ///   有帧无数据 → 消息对上了但字段解析不出（消息号能直接看出来）
     private func publishStats() {
         let d = datagramCount
-        let f = parser.frames
-        let name = MavlinkParser.name(for: parser.lastMsgId)
+        let jc = jsonParser.jsonCount
+        let f = parser.frames + jc
+        let name = jc > 0 ? "JSON" : MavlinkParser.name(for: parser.lastMsgId)
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if self.rxDatagrams != d { self.rxDatagrams = d }

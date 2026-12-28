@@ -365,10 +365,10 @@ final class SettingsViewController: UIViewController {
             rows.append(s)
         }
         rows.append(infoRow("rssi", "信号强度（RC_CHANNELS）"))
-        rows.append(infoRow("bt", "蓝牙链路（手机 ↔ 地面板）"))
+        rows.append(infoRow("bt", "蓝牙链路（手机 ↔ ESP32）"))
         rows.append(infoRow("air", "空中链路（机上 ↔ 地面）"))
         stack.addArrangedSubview(card(rows))
-        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)。飞控/中继未转发该消息时显示「--」。蓝牙链路由 iOS 自己 readRSSI 读取；空中链路靠固件用 NAMED_VALUE_FLOAT(251) 上报 \"wl_rssi\" / \"wl_loss\"，没上报就显示「--」。"))
+        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)，只有 NUS 原始流里才有；飞控没发该消息时显示「--」。蓝牙链路由 iOS 自己 readRSSI 读取；新 ESP32_MAVLink_BLE 固件直连飞控串口，不再有「机上 ↔ 地面」那一跳，空中链路显示「--」属正常。"))
     }
 
     // MARK: - 页 3：图传
@@ -523,7 +523,7 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(card([
             makeLabel("MAVLink 遥测方式", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
             trSeg,
-            makeLabel("UDP 监听：飞控/中继往手机发（QGC 默认 14550）。TCP 连接：App 主动连对端（SITL / mavlink-router 常 5760）。蓝牙 BLE：ESP32 走 GATT 把 MAVLink 转过来，手机 WiFi 就能专心连图传相机。",
+            makeLabel("UDP 监听：飞控/中继往手机发（QGC 默认 14550）。TCP 连接：App 主动连对端（SITL / mavlink-router 常 5760）。蓝牙 BLE（默认）：连 ESP32-FC-TELEM 固件（ESP32_MAVLink_BLE.ino），同一条连接上同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测，手机 WiFi 专心连图传相机。",
                       size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
             bleStatus,
             rescan,

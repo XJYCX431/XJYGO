@@ -20,9 +20,12 @@ final class AircraftStatusViewController: UIViewController {
         ("alt", "高度 H"), ("climb", "垂直速度"), ("speed", "水平速度"), ("dist", "距返航点 D"),
         ("sats", "GPS 卫星数"), ("fix", "定位类型"), ("hdop", "水平精度 HDOP"), ("pos", "经纬度"),
         ("att", "姿态 roll/pitch/yaw"),
+        ("thr", "油门（VFR_HUD）"), ("baro", "气压高度（HIGHRES_IMU）"),
+        ("imu", "IMU 加速度"), ("gyro", "IMU 角速度"), ("mag", "IMU 磁场"),
         ("vbat", "电池电压"), ("soc", "剩余电量"), ("cur", "电流"), ("temp", "温度"), ("cells", "电芯电压"),
         ("ble", "蓝牙链路 RSSI"), ("air", "空中链路 RSSI"), ("loss", "空中链路丢包"),
-        ("tstat", "遥测链路状态"), ("trx", "遥测 收包/帧/末条消息"), ("rc", "遥控信号 RC_CHANNELS"),
+        ("tstat", "遥测链路状态"), ("trx", "遥测 收包/帧/末条消息"),
+        ("esp", "ESP32 传输 帧/CRC/丢/MTU"), ("rc", "遥控信号 RC_CHANNELS"),
         ("vsrc", "图传状态"), ("vfps", "图传 帧率/单帧大小"), ("vframe", "图传帧数"),
         ("hn", "相机 TCP 5252"), ("ctp", "相机 CTP 2222"), ("cambat", "相机电量"), ("camres", "相机分辨率"),
         ("rec", "相机录像"), ("fw", "固件消息"),
@@ -157,6 +160,21 @@ final class AircraftStatusViewController: UIViewController {
         } else {
             set("att", "--")
         }
+        set("thr", t.throttle == nil ? "--" : String(format: "%.0f %%", t.throttle!))
+        set("baro", t.baroAlt == nil ? "--" : String(format: "%.1f m", t.baroAlt!))
+        if let m = t.imu {
+            let hi = (m.source == "HIGHRES_IMU")
+            let fmt = hi ? "%.2f / %.2f / %.2f m/s²" : "%.0f / %.0f / %.0f（原始）"
+            set("imu", String(format: fmt, m.ax, m.ay, m.az))
+            let gfmt = hi ? "%.3f / %.3f / %.3f rad/s" : "%.0f / %.0f / %.0f（原始）"
+            set("gyro", String(format: gfmt, m.gx, m.gy, m.gz))
+            let mfmt = hi ? "%.1f / %.1f / %.1f G" : "%.0f / %.0f / %.0f（原始）"
+            set("mag", String(format: mfmt, m.mx, m.my, m.mz))
+        } else {
+            set("imu", "--")
+            set("gyro", "--")
+            set("mag", "--")
+        }
 
         set("vbat", t.vbat == nil ? "--" : String(format: "%.2f V", t.vbat!))
         set("soc", t.soc == nil ? "--" : "\(t.soc!)%")
@@ -172,6 +190,11 @@ final class AircraftStatusViewController: UIViewController {
         set("loss", t.linkLoss == nil ? "--" : String(format: "%.0f%%", t.linkLoss!))
         set("tstat", telemetry.statusText)
         set("trx", "\(telemetry.rxDatagrams) / \(telemetry.rxFrames) / \(telemetry.lastMsgName)")
+        if let e = t.esp, e.rxBytes > 0 || e.frames > 0 || e.lastJsonAt != nil {
+            set("esp", "\(e.frames)帧 CRC\(e.crcErrors) 丢\(e.bleDrop)B MTU\(e.mtu)")
+        } else {
+            set("esp", "--")
+        }
         set("rc", t.rcRssi == nil ? "--" : "\(t.rcRssi!)%")
 
         set("vsrc", "\(video.mode.rawValue) · \(video.statusText)")

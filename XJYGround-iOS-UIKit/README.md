@@ -1,15 +1,15 @@
 # XJY 地面站 · iOS
 
-> ## ⚠️ 当前状态：存在 Bug（2026-12-28）
->
-> **图传能出画面，遥测读不出来。**
+> ## ⚠️ 当前状态（2026-12-28 晚更新）
 >
 > - ✅ 图传：FYD 相机 WiFi（UDP 5555 / 2224 收帧）+ TCP 5252 / 2222 握手心跳已按 APK 逆向补齐
-> - ❌ 姿态（roll / pitch / yaw）、电压、电量、GPS、地速、高度：全部空值
-> - ❌ **MAVLink 数据读不出来**：手机连上相机 WiFi + 蓝牙收遥测，但遥测仍解析不出有效数据
+> - ✅ 遥测：已按同学写的固件 [`固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino`](固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino) **重写**蓝牙链路——
+>   同一条 BLE 连接上同时订 NUS 原始 MAVLink 流 + JSON 结构化遥测（att / hri / raw / hud / gps / hb / link），
+>   姿态、IMU、高度、速度、GPS 卫星数、链路计数都有真实来源（电池仍看原始流里的 SYS_STATUS，飞控不发就是 `--`）
+> - ⚠️ **还没在真板子 + 真飞控上实测**：上一版「遥测读不出来」的原因无法回查（旧固件是自造的 MSP→MAVLink 转换，现在是飞控直出标准 MAVLink），
+>   这一次按同学脚本改完需要实机复测才能把这条 Bug 划掉
 >
-> 根因未定位，正在排查。点顶栏「飞机状态」能看到逐项自检（0 包 / 有包无帧 / 有帧无字段）。
-> 归档时请按"未完成"对待，别当成品。
+> 点顶栏「飞机状态」能看到逐项自检（收包 / 帧 / 末条消息、IMU、ESP32 传输计数）。
 
 XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传）。
 
@@ -27,13 +27,16 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 - 遥测：MAVLink v1/v2，三条链路任选（设置 → 遥测链路）
   - **UDP 监听** `14550`（指令同端口回发，QGC 标准）
   - **TCP 主动连**（SITL / mavlink-router 常用 `5760`）
-  - **蓝牙 BLE**：`BleLink` 用 CoreBluetooth 连接 ESP32 的 GATT 服务（NUS 兼容，
-    服务 `6E400001…`、notify `6E400003…`、write `6E400002…`），把 MAVLink 字节流收进来，
-    同一个 `MavlinkParser` 解析；断线 2 秒自动重连，每秒向板子写一次地面站心跳。
-    固件侧要求见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)
-  已解析 HEARTBEAT / SYS_STATUS / GPS_RAW_INT / GLOBAL_POSITION_INT / ATTITUDE / VFR_HUD / RC_CHANNELS / BATTERY_STATUS / STATUSTEXT（固件事件弹进 HUD）
+  - **蓝牙 BLE（默认）**：`BleLink` 用 CoreBluetooth 连同学固件 `ESP32_MAVLink_BLE.ino`（广播名 `ESP32-FC-TELEM`），
+    同一条连接订两个服务：NUS（`6E400003` 原始 MAVLink 流 → `MavlinkParser`）+ JSON 结构化遥测
+    （`7A1E0002`：`att / hri / raw / sc1 / hud / gps / hb / link` → `EspTelemetryParser` 拼包解析）；
+    两路在 `TelemetryReceiver.mergeTelemetry()` 合并（JSON 优先，电池/RC/事件文字取原始流）；
+    断线 2 秒自动重连，每秒向 `6E400002` 写一次地面站心跳（固件转给飞控）。详见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)
+  - JSON 带来：姿态（roll/pitch/yaw 弧度→度）、HIGHRES_IMU（加速度/角速度/磁场/气压高度）、VFR_HUD（高度/地速/爬升/油门）、
+    GPS（fix/sat/经纬度/eph）、HEARTBEAT（custom_mode/armed）、固件自数的链路计数（rx/frames/crc/drop/mtu）
+  - 原始流解析：HEARTBEAT / SYS_STATUS / GPS_RAW_INT / GLOBAL_POSITION_INT / ATTITUDE / VFR_HUD / RC_CHANNELS / BATTERY_STATUS / STATUSTEXT（固件事件弹进 HUD）；兼容 MAVLink v2 的 payload 尾部零截断和签名帧
   兼容 MAVLink v2 的 payload 尾部零截断（按消息标准长度补零，否则 yawspeed=0 的 ATTITUDE 会被整条丢掉）
-  每秒主动发一次地面站心跳（sysid 255 / compid 190）：既是标准 MAVLink 行为，也让 F1Link 固件「学到手机 IP」
+  每秒主动发一次地面站心跳（sysid 255 / compid 190）：既是标准 MAVLink 行为，也让对端知道手机在线
   可下发 NAV_RETURN_TO_LAUNCH / NAV_TAKEOFF / PARAM_REQUEST_READ / PARAM_SET
   已解析 NAMED_VALUE_FLOAT(251)：固件用 `wl_rssi` / `wl_loss` 上报「机上↔地面」那一跳的链路质量
 - 双链路信号显示（蓝牙模式）：顶栏下方一行 `蓝牙 ▮▮▮▯▯ -62dBm  空链 ▮▮▮▮▯ -55dBm`
@@ -133,16 +136,19 @@ XJYGround/
 ├── FTPClient.swift              极简 FTP 客户端（PASV / NLST / RETR）
 ├── SettingsViewController.swift 设置面板
 ├── BingMiniMapView.swift        小地图（Bing 瓦片 + 航迹 + 缩放）
-├── Models.swift                 Telemetry 数据模型
+├── Models.swift                 Telemetry / ImuSample / EspLinkStats 数据模型
 ├── Prefs.swift                  偏好设置（UserDefaults）
-├── MavlinkParser.swift          MAVLink v1/v2 解析
+├── MavlinkParser.swift          MAVLink v1/v2 解析（NUS 原始流）
+├── EspTelemetryParser.swift     ESP32 JSON 结构化遥测：拼包 + 字段映射（7A1E0002）
 ├── SocketSupport.swift          UDP 监听 / TCP 客户端 / 地址与错误码工具
-├── TelemetryReceiver.swift      遥测接收（UDP / TCP 双通道）
+├── TelemetryReceiver.swift      遥测接收（UDP / TCP / BLE 双解析器合并）
 ├── VideoReceiver.swift          FYD 图传：UDP 收帧 + 拼 JPEG
 ├── FydControl.swift             FYD 控制通道（TCP 5252 握手/心跳 + 2222 CTP）
-├── BleLink.swift                蓝牙 BLE（CoreBluetooth NUS）遥测链路
+├── BleLink.swift                蓝牙 BLE（CoreBluetooth：NUS + JSON 双服务）遥测链路
 └── SoundFX.swift                音效 / 语音播报
 ```
+
+`固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino` 是同学写的 ESP32 固件（原样收录，不由本工程编译）。
 
 `XJYGround.xcodeproj/project.pbxproj` 由 `tools/gen_pbxproj.py` 生成：增删 `XJYGround/*.swift`
 或 `Resources/*` 之后重跑一次即可（脚本会重新扫描文件并写回工程）。
@@ -151,15 +157,18 @@ XJYGround/
 
 ## 固件对接
 
-历史文档 [`F1Link固件对接说明.md`](F1Link固件对接说明.md) 里记的是早期「ESP32 中继 + GoPro」方案（已从 App 删除）；
-现在图传只走自研 FYD，遥测走 BLE（见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)）。
+- 遥测固件：同学写的 [`固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino`](固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino)（飞控 UART2 57600 → BLE，NUS + JSON 双服务），
+  App 侧对接说明见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)
+- 图传：自研 FYD（协议见 [`FYD图传协议分析.md`](FYD图传协议分析.md)）
+- 历史文档 [`F1Link固件对接说明.md`](F1Link固件对接说明.md) 记的是早期「ESP32 中继 + GoPro」方案（已从 App 删除）
 
 ## 已知限制（如实记录）
 
 - **没有实机飞行验证**，只保证能编译、能起界面、图传能出画面
 - 新版握手流程是照 APK 逻辑改的，**还没有在真板子上实测握手成功率**（板子指示灯闪 = 握上，常亮 = 没握上）
 - 小地图瓦片来自 Bing，首次加载需要联网
-- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（19 个 .swift 全过），未在 Xcode / 真机上编译**
+- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（20 个 .swift 全过），未在 Xcode / 真机上编译**
+- 蓝牙 JSON 遥测按 `ESP32_MAVLink_BLE.ino` 的字段表写的，**还没上真机收过包**；设置 → 通用 → 遥测链路的状态文字会显示订上了哪些通道
 - 数码变焦 1X/2X/4X 是软件中心裁切图传 JPEG，不是相机光学变焦（APK 里未见变焦指令）
 - 图库预览只下载到内存显示，不落相册（APK 的 FTP 只做到列目录 + 下载）
 
@@ -171,7 +180,7 @@ XJYGround/
 - NAL 切分时下一个 NAL 的起始码前缀不属于当前 NAL，否则 slice 尾部多一字节脏数据
 - **新加的全屏视频层/网页层必须设 frame**：`goproView` 曾一直是 `.zero`，导致"有声无画"
 
-## 下一步架构设想：图传走 WiFi、遥测走 BLE（两条链路分开）
+## 历史笔记：图传走 WiFi、遥测走 BLE 的早期设想（已被同学的 `ESP32_MAVLink_BLE.ino` 定稿取代，见上）
 
 **要解决的问题**：ESP32 只有一套 2.4G 射频，同一时刻只能守一个信道。
 只要它既要连相机（STA）、又要给手机开热点（AP），画面就得从 ESP32 中转，

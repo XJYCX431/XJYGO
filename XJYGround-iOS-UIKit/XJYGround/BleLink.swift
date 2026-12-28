@@ -1,26 +1,38 @@
 import Foundation
 import CoreBluetooth
 
-/// ESP32 蓝牙遥测链路（BLE GATT 透传 MAVLink 字节流）。
+/// ESP32 蓝牙遥测链路 —— 对接同学写的固件 `固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino`。
 ///
 /// 为什么用 BLE：iOS 对任意 USB 串口只认 MFi(iAP2)，第三方 App 拿不到；
 /// 而 CoreBluetooth 是系统公开能力，不需要任何认证。
-/// 手机可以「WiFi 连相机看图传 + BLE 连板子收遥测」，两套射频互不抢信道。
+/// 手机可以「WiFi 连相机看图传 + BLE 连 ESP32 收遥测」，两套射频互不抢信道。
 ///
-/// 固件侧要求（见《蓝牙遥测对接说明.md》）：
-///   - 服务 `6E400001-…`（NUS 兼容），
-///   - `6E400003…` 用于板子→手机 **notify**，把 MAVLink 字节直接灌进来（分片随意，解析器按流处理），
-///   - `6E400002…` 用于手机→板子 **write**，用来发地面站心跳与指令，
-///   - 广播名建议含 `F1` / `XJY` / `ESP`（App 按名字前缀 + 服务 UUID 两条路子筛选）。
+/// 固件广播名：`ESP32-FC-TELEM`；固件同时开两个服务（都连同一条 BLE 连接）：
+///   1) NUS 透传：服务 `6E400001-…`
+///        - `6E400003…` notify：飞控 UART2 来的 MAVLink **原始字节流**（原样转发，v1/v2 混着来）
+///        - `6E400002…` write ：手机 → ESP32 → 飞控（App 每秒写一包地面站心跳）
+///   2) 结构化遥测 JSON：服务 `7A1E0001-9C3B-4A6D-9F0C-1B2D3E4F5A6B`
+///        - `7A1E0002-…` notify：固件解好的 att / hri / raw / hud / gps / hb / link JSON（10Hz，
+///          一个 JSON 会被按 MTU-3 切片成好几个通知包，拼包交给 `EspTelemetryParser`）
+///
+/// 两个服务都订阅：JSON 当主数据（姿态/IMU/链路计数），NUS 原始流交 `MavlinkParser`
+/// 补 JSON 里没有的（电池 SYS_STATUS、RC_CHANNELS、STATUSTEXT 等）。
 final class BleLink: NSObject {
 
-    static let serviceUUID = CBUUID(string: "6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
-    static let rxUUID      = CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
-    static let txUUID      = CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
-    static let nameHints   = ["F1", "XJY", "ESP"]
+    // Nordic UART（原始 MAVLink 透传）
+    static let serviceUUID     = CBUUID(string: "6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
+    static let rxUUID          = CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
+    static let txUUID          = CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+    // 结构化遥测 JSON
+    static let jsonServiceUUID = CBUUID(string: "7A1E0001-9C3B-4A6D-9F0C-1B2D3E4F5A6B")
+    static let jsonCharUUID    = CBUUID(string: "7A1E0002-9C3B-4A6D-9F0C-1B2D3E4F5A6B")
+    /// 名字筛选：固件默认 `ESP32-FC-TELEM`；老固件名里带 XJY / F1 的也认
+    static let nameHints       = ["ESP32-FC-TELEM", "ESP32", "XJY", "F1"]
 
-    /// 板子→手机收到的字节（可能要自己再拼包，这里原样丢给 MAVLink 解析器）
+    /// NUS 原始 MAVLink 字节流（板子 → 手机）
     var onBytes: ((Data) -> Void)?
+    /// 结构化遥测 JSON 分片（板子 → 手机，可能半包）
+    var onJSON: ((Data) -> Void)?
     /// 给 HUD / 设置页看的文字状态
     var onStatus: ((String) -> Void)?
     /// 蓝牙链路信号强度（dBm，负数越小越差），每 2 秒读一次
@@ -30,15 +42,18 @@ final class BleLink: NSObject {
 
     private var central: CBCentralManager?
     private var target: CBPeripheral?
-    private var rxChar: CBCharacteristic?
-    private var txChar: CBCharacteristic?
+    private var rxChar: CBCharacteristic?      // NUS RX：手机写
+    private var txChar: CBCharacteristic?      // NUS TX：原始 MAVLink notify
+    private var jsonChar: CBCharacteristic?    // JSON notify
+    private var readyAnnounced = false
     private var heartbeat: Timer?
     private var rescan: Timer?
     private var scanning = false
 
+    /// 至少订上一个 notify 特征就算通道可用（正常两个都订上）
     var isConnected: Bool {
         guard let p = target else { return false }
-        return p.state == .connected && txChar != nil
+        return p.state == .connected && (txChar != nil || jsonChar != nil)
     }
 
     var deviceName: String {
@@ -67,12 +82,10 @@ final class BleLink: NSObject {
         central?.stopScan()
         scanning = false
         if let p = target { central?.cancelPeripheralConnection(p) }
-        target = nil
-        rxChar = nil
-        txChar = nil
+        resetLinkState()
     }
 
-    /// 手机→板子：地面站心跳、指令都走这里，按 MTU 自动分片
+    /// 手机→板子：地面站心跳（固件会把它转给飞控 UART），按 MTU 自动分片
     func write(_ data: Data) {
         guard let p = target, let ch = rxChar, p.state == .connected, data.count > 0 else { return }
         let type: CBCharacteristicWriteType =
@@ -89,6 +102,14 @@ final class BleLink: NSObject {
 
     // MARK: - 内部
 
+    private func resetLinkState() {
+        target = nil
+        rxChar = nil
+        txChar = nil
+        jsonChar = nil
+        readyAnnounced = false
+    }
+
     private func say(_ text: String) {
         if Thread.isMainThread {
             onStatus?(text)
@@ -101,7 +122,7 @@ final class BleLink: NSObject {
         guard let c = central else { return }
         guard c.state == .poweredOn else {
             switch c.state {
-            case .unauthorized: say("蓝牙：未授权（设置 → 豆包/本 App → 打开蓝牙）")
+            case .unauthorized: say("蓝牙：未授权（系统设置里给本 App 打开蓝牙）")
             case .poweredOff:   say("蓝牙：系统蓝牙已关闭")
             case .unsupported:  say("蓝牙：这台设备不支持 BLE")
             default:            say("蓝牙：等待系统就绪…")
@@ -112,10 +133,10 @@ final class BleLink: NSObject {
         guard target == nil else { return }
         if scanning { return }
         scanning = true
-        // 两条筛选路子：广播里带 NUS 服务 UUID，或名字像我们的板子。
-        // 所以这里扫全部设备，在 didDiscover 里过滤；宁可多扫一点也不要扫不到。
+        // 筛两条路子：广播里带 NUS 服务 UUID（固件 addServiceUUID 了），或名字像 ESP32-FC-TELEM。
+        // 扫全部设备在 didDiscover 里过滤，宁可多扫一点也不漏。
         c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
-        say("蓝牙：扫描中…（板子广播名建议含 F1 / XJY / ESP）")
+        say("蓝牙：扫描中…（找 ESP32-FC-TELEM）")
         scheduleRescan(after: 8)
     }
 
@@ -134,9 +155,8 @@ final class BleLink: NSObject {
     }
 
     private func matches(name: String?, adv: [String: Any]) -> Bool {
-        if let services = adv[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID],
-           services.contains(BleLink.serviceUUID) {
-            return true
+        if let services = adv[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] {
+            if services.contains(BleLink.serviceUUID) || services.contains(BleLink.jsonServiceUUID) { return true }
         }
         let upper = (name ?? adv[CBAdvertisementDataLocalNameKey] as? String ?? "").uppercased()
         if upper.isEmpty { return false }
@@ -144,7 +164,7 @@ final class BleLink: NSObject {
         return false
     }
 
-    /// 蓝牙这一段是「地面板 ↔ 手机」，信号强度由 iOS 直接读，不需要固件配合
+    /// 蓝牙这一段是「ESP32 ↔ 手机」，信号强度由 iOS 直接读，不依赖固件
     private func startRssiPolling() {
         rssiTimer?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -159,11 +179,24 @@ final class BleLink: NSObject {
         heartbeat?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            // 板子靠这包知道手机在线；顺手也是 App 侧「链路还活着」的探针
+            // 固件 ENABLE_FC_WRITE=1 时会把写来的字节转给飞控 UART2；也是 App 侧「链路还活着」的探针
             self.write(MavlinkCommands.gcsHeartbeat())
         }
         t.tolerance = 0.2
         heartbeat = t
+    }
+
+    /// 每订完一个服务的特征都会走到这里；两个服务都探完（或至少有一个可用）才宣布就绪
+    private func evaluateReady(_ peripheral: CBPeripheral) {
+        guard !readyAnnounced else { return }
+        guard txChar != nil || jsonChar != nil else { return }
+        readyAnnounced = true
+        var parts: [String] = []
+        if jsonChar != nil { parts.append("JSON 结构化遥测") }
+        if txChar != nil { parts.append("NUS 原始 MAVLink") }
+        say("蓝牙：通道就绪 · \(peripheral.name ?? "ESP32")（\(parts.joined(separator: " + "))）")
+        startHeartbeat()
+        startRssiPolling()
     }
 }
 
@@ -191,16 +224,15 @@ extension BleLink: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         say("蓝牙：已连接 \(peripheral.name ?? "设备")，读取服务…")
-        peripheral.discoverServices([BleLink.serviceUUID])
+        // 两个服务的 UUID 都列上：固件两个都开；哪个在就订哪个
+        peripheral.discoverServices([BleLink.serviceUUID, BleLink.jsonServiceUUID])
     }
 
     func centralManager(_ central: CBCentralManager,
                         didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
         say("蓝牙：连接失败（\(error?.localizedDescription ?? "未知")），重试中…")
-        target = nil
-        rxChar = nil
-        txChar = nil
+        resetLinkState()
         scheduleRescan(after: 2)
     }
 
@@ -212,9 +244,7 @@ extension BleLink: CBCentralManagerDelegate {
         heartbeat = nil
         rssiTimer?.invalidate()
         rssiTimer = nil
-        txChar = nil
-        rxChar = nil
-        target = nil
+        resetLinkState()
         say("蓝牙：断开（\(why)），2 秒后重连…")
         scheduleRescan(after: 2)
     }
@@ -229,12 +259,17 @@ extension BleLink: CBPeripheralDelegate {
         }
         guard let services = peripheral.services else { return }
         var found = false
-        for s in services where s.uuid == BleLink.serviceUUID {
-            found = true
-            peripheral.discoverCharacteristics([BleLink.txUUID, BleLink.rxUUID], for: s)
+        for s in services {
+            if s.uuid == BleLink.serviceUUID {
+                found = true
+                peripheral.discoverCharacteristics([BleLink.txUUID, BleLink.rxUUID], for: s)
+            } else if s.uuid == BleLink.jsonServiceUUID {
+                found = true
+                peripheral.discoverCharacteristics([BleLink.jsonCharUUID], for: s)
+            }
         }
         if !found {
-            say("蓝牙：这个设备没有 NUS 服务（不是我们的板子）")
+            say("蓝牙：这个设备没有 NUS / JSON 服务（不是 ESP32-FC-TELEM 固件）")
             central?.cancelPeripheralConnection(peripheral)
         }
     }
@@ -247,21 +282,28 @@ extension BleLink: CBPeripheralDelegate {
             return
         }
         guard let chars = service.characteristics else { return }
-        for ch in chars {
-            if ch.uuid == BleLink.txUUID {
-                txChar = ch
-                peripheral.setNotifyValue(true, for: ch)
-            } else if ch.uuid == BleLink.rxUUID {
-                rxChar = ch
+        if service.uuid == BleLink.serviceUUID {
+            for ch in chars {
+                if ch.uuid == BleLink.txUUID {
+                    txChar = ch
+                    peripheral.setNotifyValue(true, for: ch)   // 原始 MAVLink 流
+                } else if ch.uuid == BleLink.rxUUID {
+                    rxChar = ch                                 // 手机写（心跳）
+                }
+            }
+            if txChar == nil {
+                say("蓝牙：NUS 缺少通知特征 \(BleLink.txUUID.uuidString)")
+            }
+        } else if service.uuid == BleLink.jsonServiceUUID {
+            for ch in chars where ch.uuid == BleLink.jsonCharUUID {
+                jsonChar = ch
+                peripheral.setNotifyValue(true, for: ch)       // 结构化 JSON 遥测
+            }
+            if jsonChar == nil {
+                say("蓝牙：JSON 服务缺少通知特征 \(BleLink.jsonCharUUID.uuidString)")
             }
         }
-        if txChar == nil {
-            say("蓝牙：缺少通知特征 \(BleLink.txUUID.uuidString)")
-            return
-        }
-        say("蓝牙：通道就绪 · \(peripheral.name ?? "板子")")
-        startHeartbeat()
-        startRssiPolling()
+        evaluateReady(peripheral)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
@@ -276,7 +318,10 @@ extension BleLink: CBPeripheralDelegate {
             say("蓝牙：收数据出错（\(e.localizedDescription)）")
             return
         }
-        if let d = characteristic.value, d.count > 0 {
+        guard let d = characteristic.value, d.count > 0 else { return }
+        if characteristic.uuid == BleLink.jsonCharUUID {
+            onJSON?(d)
+        } else {
             onBytes?(d)
         }
     }

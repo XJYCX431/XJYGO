@@ -83,7 +83,9 @@ struct MavlinkParser {
 
         let payloadLen = Int(buffer[1])
         let headerSize = (magic == 0xFD) ? 10 : 6
-        let frameSize = headerSize + payloadLen + 2  // 尾部 2 字节 CRC
+        // MAVLink v2 的不兼容标志位 bit0 = 带签名：尾部除了 2 字节 CRC 还有 13 字节签名
+        let signed = (magic == 0xFD) && buffer.count >= 3 && (buffer[2] & 0x01) != 0
+        let frameSize = headerSize + payloadLen + 2 + (signed ? 13 : 0)
         guard buffer.count >= frameSize else { return nil }
 
         let frame = Array(buffer.prefix(frameSize))
@@ -107,7 +109,10 @@ struct MavlinkParser {
         guard off + 2 <= frame.count else { return false }
         frames += 1
         lastMsgId = msgId
-        var payload = Array(frame[off..<(frame.count - 2)])
+        // 只取 payload_len 个字节：带签名的 v2 帧尾部还有 13 字节签名，不能当负载
+        let payEnd = min(frame.count - 2, off + Int(frame[1]))
+        guard payEnd >= off else { return false }
+        var payload = Array(frame[off..<payEnd])
 
         // MAVLink v2 会把「尾部连续 0」截掉（F1Link 固件的 MavLinkOut 默认 trim=true），
         // 所以 ATTITUDE 的 yawspeed=0、GLOBAL_POSITION_INT 的 hdg=0 这类消息收上来只有半截。
@@ -275,7 +280,7 @@ struct MavlinkParser {
         case MSG_GPS_RAW_INT: return 30
         case MSG_ATTITUDE: return 28
         case MSG_GLOBAL_POSITION_INT: return 28
-        case MSG_VFR_HUD: return 24
+        case MSG_VFR_HUD: return 20
         case MSG_PARAM_VALUE: return 25
         case MSG_RC_CHANNELS: return 42
         case MSG_BATTERY_STATUS: return 36
