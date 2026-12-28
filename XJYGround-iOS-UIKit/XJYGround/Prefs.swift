@@ -19,6 +19,8 @@ final class Prefs: ObservableObject {
     /// 中继图传端口：对应 F1Link.ino 里的 VIDEO_UDP_PORT
     @Published var relayPort: Int { didSet { save(relayPort, "xjy.relayPort") } }
     @Published var goproURL: String { didSet { save(goproURL, "xjy.goproURL") } }
+    /// FYD 图传相机地址（手机连相机热点后的网关，默认 192.168.1.1）
+    @Published var fydHost: String { didSet { save(fydHost, "xjy.fydHost") } }
     /// GoPro 播放内核：0 = 自解 H.264（原生图层，HUD 可叠），1 = 网页内核（WKWebView，等同 Safari）
     @Published var goproEngine: Int { didSet { save(goproEngine, "xjy.goproEngine") } }
     /// GoPro 画面填充：false = 等比适应（留黑边），true = 铺满（裁掉两侧）
@@ -43,9 +45,10 @@ final class Prefs: ObservableObject {
             "xjy.showTrack": true,
             "xjy.videoSource": 0,
             "xjy.goproURL": "http://10.5.5.9:8080/live/amba.m3u8",
+            "xjy.fydHost": "192.168.1.1",
             "xjy.goproEngine": 0,      // 默认自解 H.264（20:29 那一版的行为）；要看画面可切网页内核
             "xjy.goproFill": false,    // false = 等比适应留黑边，true = 铺满裁两侧
-            "xjy.telemetryMode": 0,
+            "xjy.telemetryMode": 2,     // 默认蓝牙 BLE（手机 WiFi 留给图传相机）
             "xjy.relayPort": 5600,
         ])
         metric    = d.bool(forKey: "xjy.metric")
@@ -60,6 +63,7 @@ final class Prefs: ObservableObject {
         goproEngine = d.integer(forKey: "xjy.goproEngine")
         goproFill = d.bool(forKey: "xjy.goproFill")
         relayPort = d.integer(forKey: "xjy.relayPort")
+        fydHost = d.string(forKey: "xjy.fydHost") ?? "192.168.1.1"
         if let u = d.string(forKey: "xjy.goproURL") {
             goproURL = u
         } else {

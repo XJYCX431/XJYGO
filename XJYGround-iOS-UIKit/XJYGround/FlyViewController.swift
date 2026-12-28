@@ -1,234 +1,273 @@
 import UIKit
 import Combine
 
-/// 飞行主界面（QGC Fly 视图思路：中心图传 + 左姿态/高度速度 + 底部动作区 + 右侧相机按钮）
+/// 按手绘稿重做的主界面（新地面站）：
+///
+///  顶栏：XJY | 设置 | 飞机状态(可点看详情) | 模式 | 图传/飞机 信号 | GPS:6 | 电量+电压
+///  中间：图传（FYD 相机 WiFi，UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳）
+///  左下：小地图（返航点 / 飞机位置），可切姿态球；点小地图放大 → 图传变小窗
+///  中下：H: 高度 + 垂直速度     D: 距返航点 + 水平速度
+///  右栏：拍照/录像切换 · 快门 · 图库 · 数码变焦 1X/2X/4X
+///
+/// 遥测走蓝牙 BLE（BleLink → TelemetryReceiver → MavlinkParser），默认传输方式就是 BLE；
+/// 手机 WiFi 留给相机热点，两条链路互不抢射频。
 final class FlyViewController: UIViewController {
-
-    // MARK: - 数据源
 
     private let telemetry = TelemetryReceiver.shared
     private let video = VideoReceiver.shared
     private let fyd = FydControl.shared
     private let prefs = Prefs.shared
     private var bag = Set<AnyCancellable>()
+    private var flightTimer: Timer?
 
-    private var host = "192.168.4.1"
+    /// 相机（FYD）地址：手机连相机热点后的网关，默认 192.168.1.1
+    private var fydHost = "192.168.1.1"
     private var telemetryPort: UInt16 = 14550
 
-    // MARK: - 视图
-
+    // MARK: - 视频层
+    private let fullMap = BingMapUIView(frame: .zero)
     private let videoView = UIImageView()
-    private let placeholderLabel = makeLabel("等待图传画面…", size: 13, color: UIColor.white.withAlphaComponent(0.4))
-    private let goproView = GoProVideoView(frame: .zero)
-    /// ESP32 中继图传（F1Link 固件：MPEG-TS over UDP 5600）
-    private let relayView = F1LinkVideoView(frame: .zero)
-    private var lastFirmwareText: String?
+    private let videoBorder = UIView()
+    private let placeholderLabel = makeLabel("等待图传画面…\n手机 WiFi 连相机热点 · 遥测走蓝牙",
+                                            size: 13, color: UIColor.white.withAlphaComponent(0.45))
 
-    /// F1Link.ino 只把 MSP 读出来发 MAVLink，完全不解析手机发回去的 MAVLink；
-    /// 所以在这种中继下点起飞/返航不会有任何效果。宁可禁用按钮，也不做假控件。
-    private var commandsUnavailable: Bool { Prefs.shared.videoSource == 2 }
-
+    // MARK: - 顶栏
     private let topBar = UIView()
-    private let modeLabel = makeLabel("无数据", size: 12, weight: .bold)
-    private let statusLabel = makeLabel("未连接", size: 11, weight: .semibold, color: UIColor.white.withAlphaComponent(0.7))
-    private let battIcon = UIImageView()
-    private let battLabel = makeLabel("--", size: 11, weight: .semibold, mono: true)
+    private let logoLabel = makeLabel("XJY", size: 15, weight: .heavy, color: Theme.green)
+    private let settingsButton = UIButton(type: .custom)
+    private let statusButton = UIButton(type: .custom)
+    private let modeLabel = makeLabel("--", size: 11, weight: .bold)
+    private let sigVideoIcon = UIImageView()
+    private let sigAirIcon = UIImageView()
+    private let sigVideoCaption = makeLabel("图传", size: 8, weight: .semibold, color: UIColor.white.withAlphaComponent(0.75))
+    private let sigAirCaption = makeLabel("飞机", size: 8, weight: .semibold, color: UIColor.white.withAlphaComponent(0.75))
     private let gpsIcon = UIImageView()
-    private let gpsLabel = makeLabel("--", size: 11, weight: .semibold, mono: true)
-    private let rcIcon = UIImageView()
-    private let rcLabel = makeLabel("--", size: 11, weight: .semibold, mono: true)
-    /// 蓝牙模式下的两条链路：手机↔地面板（BLE）、机上↔地面（WiFi 那一跳）
-    private let linkLabel = makeLabel("", size: 10, weight: .semibold,
-                                      color: UIColor.white.withAlphaComponent(0.85), mono: true)
+    private let gpsLabel = makeLabel("GPS:--", size: 10, weight: .semibold, mono: true)
+    private let battIcon = UIImageView()
+    private let battLabel = makeLabel("--", size: 10, weight: .semibold, mono: true)
 
-    private let ball = AttitudeBallUIView(frame: .zero)
-    private let vsLabel = makeLabel("--", size: 11, weight: .semibold, color: UIColor.white.withAlphaComponent(0.8), mono: true)
-    private let timeLabel = makeLabel("00:00", size: 11, weight: .semibold, color: UIColor.white.withAlphaComponent(0.6), mono: true)
-
-    private let altTape = TapeView(frame: .zero)
-    private let spdTape = TapeView(frame: .zero)
-
-    private let gearButton = GlassButton(iconName: "ic_fullscreen_bottombar_setting", title: nil, size: 40)
-    private let mapButton = GlassButton(iconName: "ic_fullscreen", title: nil, size: 40)
-    private let photoButton = GlassButton(iconName: "fmd_camera_icon", title: nil, size: 50)
-    private let recordButton = GlassButton(iconName: nil, title: "REC", size: 50, tint: Theme.red)
-    private let camButton = GlassButton(iconName: "ic_cam_switch", title: nil, size: 40)
-    private let rthButton = GlassButton(iconName: "ic_rth", title: nil, size: 40)
-
+    // MARK: - 底部：小地图 / 姿态球 / H D
     private let miniMap = BingMapUIView(frame: .zero)
-    private let slide = SlideConfirmControl(frame: .zero)
+    private let ball = AttitudeBallUIView(frame: .zero)
+    private let miniToggleBtn = UIButton(type: .custom)
+    private let hLabel = makeLabel("H: --", size: 12, weight: .semibold, mono: true)
+    private let dLabel = makeLabel("D: --", size: 12, weight: .semibold, mono: true)
 
+    // MARK: - 右栏
+    private let modeSwitchBtn = UIButton(type: .custom)
+    private let shutterBtn = UIButton(type: .custom)
+    private let shutterInner = UIView()
+    private let galleryBtn = GlassButton(iconName: "ic_fullscreen_bottombar_playback", title: nil, size: 42)
+    private let zoomBtn = UIButton(type: .custom)
+
+    // MARK: - 全屏地图
+    private let mapCollapseBtn = UIButton(type: .custom)
+
+    // MARK: - Toast / 拍照闪白
     private let toastLabel = makeLabel("", size: 13, weight: .semibold)
     private let toastBG = UIView()
-
-    private var fullMapOverlay: UIView?
-    private var fullMapClose: GlassButton?
-    private var fullMapControls: UIView?
-    private var fullMap: BingMapUIView?
+    private let flashView = UIView()
 
     // MARK: - 状态
-
-    private var flightSeconds = 0
-    private var flightTimer: Timer?
-    private var lastAltSample: (Date, Double)?
-    private var verticalSpeed: Double = 0
-
     private var homeCoord: (Double, Double)?
     private var track: [(Double, Double)] = []
     private var lastTrack: (Double, Double)?
-
-    private var lowWarnLevel = 0
-    private var lastSevereWarnAt = Date.distantPast
-    private var autoRtlSent = false
-    private var lastBatteryPercent: Int?
-
+    private var miniMode = 0          // 0 = 小地图，1 = 姿态球
+    private var shootMode = 0         // 0 = 拍照，1 = 录像
+    private let zoomLevels: [CGFloat] = [1, 2, 4]
+    private var zoomIdx = 0
+    private var latestFrame: UIImage?
     private var hudHidden = false
-    private var showTrack: Bool { return prefs.showTrack }
-    private var hudViews: [UIView] = []
+    private var mapExpanded = false
+    private var lastFirmwareText: String?
 
     // MARK: - 生命周期
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        setupVideo()
+
+        setupVideoAndMap()
         setupTopBar()
-        setupLeftRail()
-        setupRightRail()
         setupBottom()
+        setupRail()
         setupToast()
         bindData()
         startConnections()
-        startFlightTimer()
+        startTimer()
 
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(onForeground),
+        NotificationCenter.default.addObserver(self, selector: #selector(onForeground),
                                                name: UIApplication.willEnterForegroundNotification,
                                                object: nil)
     }
 
     @objc private func onForeground() {
-        // 从后台回来时把连接重新拉起来（AppDelegate 在进入后台时断开了）
-        telemetry.start(host: host, port: telemetryPort, transport: FlyViewController.currentTransport())
+        telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
         video.start()
-        fyd.start(host: host)
+        fyd.start(host: fydHost)
     }
 
-    deinit {
-        flightTimer?.invalidate()
-    }
+    deinit { flightTimer?.invalidate() }
 
-    // MARK: - 视图搭建
+    // MARK: - 搭建
 
-    private func setupVideo() {
-        videoView.contentMode = .scaleAspectFit
+    private func setupVideoAndMap() {
+        // 全屏地图在最底层；展开时图传缩成小窗浮在它上面
+        fullMap.isHidden = true
+        fullMap.backgroundColor = .black
+        view.addSubview(fullMap)
+
+        videoView.contentMode = .scaleAspectFill
+        videoView.clipsToBounds = true
         videoView.backgroundColor = .black
         videoView.isUserInteractionEnabled = true
         view.addSubview(videoView)
-        goproView.isHidden = true
-        view.addSubview(goproView)
-        relayView.isHidden = true
-        view.addSubview(relayView)
+
+        videoBorder.layer.borderColor = UIColor.white.cgColor
+        videoBorder.layer.borderWidth = 1.5
+        videoBorder.isHidden = true
+        videoBorder.isUserInteractionEnabled = false
+        view.addSubview(videoBorder)
+
+        // 长按画面：隐藏/显示 HUD；展开地图时点小窗：收起地图
+        let lp = UILongPressGestureRecognizer(target: self, action: #selector(toggleHUD))
+        videoView.addGestureRecognizer(lp)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(videoTapped))
+        videoView.addGestureRecognizer(tap)
+
         view.addSubview(placeholderLabel)
-
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(toggleHUD))
-        videoView.addGestureRecognizer(longPress)
-
-        // 没画面的情况下用渐变底，模拟 DJI 的上黑下灰
-        let gradient = CAGradientLayer()
-        gradient.colors = [UIColor.black.cgColor, UIColor(white: 0.37, alpha: 1).cgColor]
-        gradient.frame = UIScreen.main.bounds
-        videoView.layer.insertSublayer(gradient, at: 0)
     }
 
     private func setupTopBar() {
-        topBar.backgroundColor = UIColor.black.withAlphaComponent(0.28)
-        topBar.layer.cornerRadius = 10
+        topBar.backgroundColor = UIColor.black.withAlphaComponent(0.32)
         view.addSubview(topBar)
 
-        modeLabel.textColor = Theme.green
-        modeLabel.textAlignment = .center
-        statusLabel.textAlignment = .center
-        topBar.addSubview(modeLabel)
-        topBar.addSubview(statusLabel)
+        topBar.addSubview(logoLabel)
 
-        for (icon, name) in [(battIcon, "fmd_osd_battery_nor"), (gpsIcon, "fmd_osd_gps"), (rcIcon, "fmd_osd_rc")] {
-            icon.image = AssetLoader.templateImage(name)
-            icon.tintColor = UIColor.white.withAlphaComponent(0.85)
+        settingsButton.setTitle("设置", for: .normal)
+        settingsButton.setTitleColor(.white, for: .normal)
+        settingsButton.titleLabel?.font = Theme.text(11, .semibold)
+        settingsButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
+        topBar.addSubview(settingsButton)
+
+        statusButton.setTitle("无遥测", for: .normal)
+        statusButton.setTitleColor(Theme.yellow, for: .normal)
+        statusButton.titleLabel?.font = Theme.text(11, .bold)
+        statusButton.addTarget(self, action: #selector(openStatusDetail), for: .touchUpInside)
+        topBar.addSubview(statusButton)
+
+        modeLabel.textColor = .white
+        topBar.addSubview(modeLabel)
+
+        for icon in [sigVideoIcon, sigAirIcon, gpsIcon, battIcon] {
             icon.contentMode = .scaleAspectFit
+            icon.tintColor = .white
             topBar.addSubview(icon)
         }
-        for l in [battLabel, gpsLabel, rcLabel] {
-            l.textColor = .white
-            topBar.addSubview(l)
-        }
+        sigVideoIcon.image = AssetLoader.templateImage("fmd_osd_signal_level_0")
+        sigAirIcon.image = AssetLoader.templateImage("fmd_osd_signal_level_0")
+        gpsIcon.image = AssetLoader.templateImage("fmd_osd_gps")
+        battIcon.image = AssetLoader.templateImage("fmd_osd_battery_nor")
 
-        linkLabel.isHidden = true
-        // 压在画面上，加个描边影，白字才看得清
-        linkLabel.layer.shadowColor = UIColor.black.cgColor
-        linkLabel.layer.shadowOpacity = 0.9
-        linkLabel.layer.shadowRadius = 1.5
-        linkLabel.layer.shadowOffset = CGSize(width: 0, height: 1)
-        view.addSubview(linkLabel)
-
-        hudViews.append(contentsOf: [topBar, modeLabel, statusLabel, battIcon, battLabel, gpsIcon, gpsLabel, rcIcon, rcLabel, linkLabel])
-    }
-
-    private func setupLeftRail() {
-        view.addSubview(ball)
-        view.addSubview(vsLabel)
-        view.addSubview(timeLabel)
-        hudViews.append(contentsOf: [ball, vsLabel, timeLabel])
-    }
-
-    private func setupRightRail() {
-        altTape.caption = "高度"
-        altTape.stepSpan = 20
-        spdTape.caption = "速度"
-        spdTape.stepSpan = 10
-        view.addSubview(altTape)
-        view.addSubview(spdTape)
-        hudViews.append(contentsOf: [altTape, spdTape])
-
-        gearButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
-        mapButton.addTarget(self, action: #selector(openFullMap), for: .touchUpInside)
-        photoButton.addTarget(self, action: #selector(takePhoto), for: .touchUpInside)
-        recordButton.addTarget(self, action: #selector(toggleRecord), for: .touchUpInside)
-        camButton.addTarget(self, action: #selector(switchCamera), for: .touchUpInside)
-        rthButton.addTarget(self, action: #selector(confirmRTH), for: .touchUpInside)
-
-        for b in [gearButton, mapButton, photoButton, recordButton, camButton, rthButton] {
-            view.addSubview(b)
-            hudViews.append(b)
-        }
+        topBar.addSubview(sigVideoCaption)
+        topBar.addSubview(sigAirCaption)
+        topBar.addSubview(gpsLabel)
+        topBar.addSubview(battLabel)
     }
 
     private func setupBottom() {
+        miniMap.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
         miniMap.layer.cornerRadius = 10
         miniMap.clipsToBounds = true
         miniMap.layer.borderWidth = 1
-        miniMap.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
-        miniMap.onSingleTap = { [weak self] in
-            self?.openFullMap()
-        }
+        miniMap.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        miniMap.onSingleTap = { [weak self] in self?.openFullMap() }
         view.addSubview(miniMap)
 
-        slide.title = "滑动起飞"
-        slide.knobIconName = "ic_takeoff"
-        slide.tint = Theme.green
-        slide.addTarget(self, action: #selector(slideTriggered), for: .primaryActionTriggered)
-        view.addSubview(slide)
+        ball.backgroundColor = UIColor(white: 0.10, alpha: 0.85)
+        ball.layer.cornerRadius = 10
+        ball.clipsToBounds = true
+        ball.isHidden = true
+        view.addSubview(ball)
 
-        hudViews.append(contentsOf: [miniMap, slide])
+        miniToggleBtn.setTitle("姿态球", for: .normal)
+        miniToggleBtn.setTitleColor(.white, for: .normal)
+        miniToggleBtn.titleLabel?.font = Theme.text(10, .semibold)
+        miniToggleBtn.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        miniToggleBtn.layer.cornerRadius = 11
+        miniToggleBtn.layer.borderWidth = 0.5
+        miniToggleBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
+        miniToggleBtn.addTarget(self, action: #selector(toggleMiniMode), for: .touchUpInside)
+        view.addSubview(miniToggleBtn)
+
+        for l in [hLabel, dLabel] {
+            l.textColor = .white
+            l.layer.shadowColor = UIColor.black.cgColor
+            l.layer.shadowOpacity = 0.9
+            l.layer.shadowRadius = 1.5
+            l.layer.shadowOffset = CGSize(width: 0, height: 1)
+            view.addSubview(l)
+        }
+    }
+
+    private func setupRail() {
+        modeSwitchBtn.setTitle("拍照", for: .normal)
+        modeSwitchBtn.setTitleColor(.white, for: .normal)
+        modeSwitchBtn.titleLabel?.font = Theme.text(11, .bold)
+        modeSwitchBtn.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        modeSwitchBtn.layer.cornerRadius = 21
+        modeSwitchBtn.layer.borderWidth = 1
+        modeSwitchBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+        modeSwitchBtn.addTarget(self, action: #selector(cycleShootMode), for: .touchUpInside)
+        view.addSubview(modeSwitchBtn)
+
+        shutterBtn.layer.borderWidth = 3
+        shutterBtn.layer.borderColor = UIColor.white.cgColor
+        shutterBtn.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        shutterBtn.addTarget(self, action: #selector(shutterTapped), for: .touchUpInside)
+        shutterInner.isUserInteractionEnabled = false
+        shutterInner.backgroundColor = .white
+        shutterBtn.addSubview(shutterInner)
+        view.addSubview(shutterBtn)
+
+        galleryBtn.addTarget(self, action: #selector(openGallery), for: .touchUpInside)
+        view.addSubview(galleryBtn)
+
+        zoomBtn.setTitle("1X", for: .normal)
+        zoomBtn.setTitleColor(.white, for: .normal)
+        zoomBtn.titleLabel?.font = Theme.text(11, .bold)
+        zoomBtn.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        zoomBtn.layer.cornerRadius = 20
+        zoomBtn.layer.borderWidth = 1.5
+        zoomBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.7).cgColor
+        zoomBtn.addTarget(self, action: #selector(cycleZoom), for: .touchUpInside)
+        view.addSubview(zoomBtn)
+
+        // 全屏地图上的「收起地图」
+        mapCollapseBtn.setTitle("收起地图", for: .normal)
+        mapCollapseBtn.setTitleColor(.white, for: .normal)
+        mapCollapseBtn.titleLabel?.font = Theme.text(12, .bold)
+        mapCollapseBtn.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        mapCollapseBtn.layer.cornerRadius = 16
+        mapCollapseBtn.isHidden = true
+        mapCollapseBtn.addTarget(self, action: #selector(collapseMap), for: .touchUpInside)
+        view.addSubview(mapCollapseBtn)
     }
 
     private func setupToast() {
+        flashView.backgroundColor = .white
+        flashView.alpha = 0
+        flashView.isUserInteractionEnabled = false
+        view.addSubview(flashView)
+
         toastBG.backgroundColor = UIColor.black.withAlphaComponent(0.72)
         toastBG.layer.cornerRadius = 16
         toastBG.alpha = 0
+        toastBG.isUserInteractionEnabled = false
         toastLabel.textColor = .white
         toastLabel.textAlignment = .center
         toastLabel.numberOfLines = 2
+        toastLabel.alpha = 0
         view.addSubview(toastBG)
         view.addSubview(toastLabel)
     }
@@ -239,133 +278,181 @@ final class FlyViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let w = view.bounds.width
         let h = view.bounds.height
-        let safeTop: CGFloat = view.safeAreaInsets.top
-        let safeBottom: CGFloat = view.safeAreaInsets.bottom
-        let landscape = w > h
+        let safeTop = view.safeAreaInsets.top
+        let safeBottom = view.safeAreaInsets.bottom
 
-        videoView.frame = view.bounds
-        // GoPro 图层与视频区同尺寸。之前这里漏了，goproView 一直是 .zero（0x0），
-        // 于是音频在放、videoWidth 也有值，但画面层尺寸为零 —— 表现为"有声无画"。
-        goproView.frame = view.bounds
-        relayView.frame = view.bounds
+        fullMap.frame = view.bounds
+        flashView.frame = view.bounds
 
-        // ------- 顶栏（横竖屏共用） -------
-        let barH: CGFloat = landscape ? 30 : 34
-        topBar.frame = CGRect(x: 8, y: safeTop + 2, width: w - 16, height: barH)
-        modeLabel.frame = CGRect(x: 8, y: 0, width: landscape ? 84 : 92, height: barH)
-        let iconW: CGFloat = 15
-        var x = topBar.bounds.width - 8
-        for (icon, label) in [(rcIcon, rcLabel), (gpsIcon, gpsLabel), (battIcon, battLabel)] {
-            label.sizeToFit()
-            label.frame = CGRect(x: x - label.bounds.width, y: 0, width: label.bounds.width, height: barH)
-            x = label.frame.minX - 3
-            icon.frame = CGRect(x: x - iconW, y: (barH - iconW) / 2, width: iconW, height: iconW)
-            x = icon.frame.minX - 10
-        }
-        let statusRight = x
-        statusLabel.frame = CGRect(x: modeLabel.frame.maxX + 6, y: 0,
-                                   width: max(0, statusRight - modeLabel.frame.maxX - 10), height: barH)
+        layoutTopBar(w: w, safeTop: safeTop)
+        layoutVideoAndMap(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom)
+        layoutBottom(w: w, h: h, safeBottom: safeBottom)
+        layoutRail(w: w, h: h)
+        layoutToast(w: w, h: h)
+        applyHudVisibility()
+    }
 
-        // 链路行（只在蓝牙模式下显示，压着画面走，不占布局）
-        linkLabel.frame = CGRect(x: topBar.frame.minX + 4, y: topBar.frame.maxY + 2,
-                                 width: w - 24, height: 14)
+    private func layoutTopBar(w: CGFloat, safeTop: CGFloat) {
+        let barH: CGFloat = 32
+        topBar.frame = CGRect(x: 0, y: 0, width: w, height: safeTop + barH)
 
-        if landscape {
-            layoutLandscape(w: w, h: h, safeBottom: safeBottom)
+        // ---- 先排右侧（电量 → GPS → 飞机信号 → 图传信号），右侧是固定要显示的信息 ----
+        var rx = w - 8
+        battLabel.sizeToFit()
+        let bw = max(46, battLabel.bounds.width + 2)
+        battLabel.frame = CGRect(x: rx - bw, y: safeTop, width: bw, height: barH)
+        rx -= bw + 2
+        let iconSide: CGFloat = 14
+        battIcon.frame = CGRect(x: rx - iconSide, y: safeTop + (barH - iconSide) / 2, width: iconSide, height: iconSide)
+        rx -= iconSide + 6
+
+        gpsLabel.sizeToFit()
+        let gw = gpsLabel.bounds.width + 2
+        gpsLabel.frame = CGRect(x: rx - gw, y: safeTop, width: gw, height: barH)
+        rx -= gw + 2
+        gpsIcon.frame = CGRect(x: rx - 12, y: safeTop + (barH - 12) / 2, width: 12, height: 12)
+        rx -= 12 + 6
+
+        // 两个信号块：上面 14pt 电平图标，下面 8pt 小字「图传」「飞机」
+        let sigW: CGFloat = 20
+        let sigBlock = sigW + 2
+        rx -= sigBlock
+        sigAirIcon.frame = CGRect(x: rx + (sigW - 14) / 2, y: safeTop + 1, width: 14, height: 14)
+        sigAirCaption.sizeToFit()
+        sigAirCaption.frame = CGRect(x: rx + (sigW - sigAirCaption.bounds.width) / 2, y: safeTop + 15,
+                                     width: sigAirCaption.bounds.width, height: 12)
+        rx -= sigBlock
+        sigVideoIcon.frame = CGRect(x: rx + (sigW - 14) / 2, y: safeTop + 1, width: 14, height: 14)
+        sigVideoCaption.sizeToFit()
+        sigVideoCaption.frame = CGRect(x: rx + (sigW - sigVideoCaption.bounds.width) / 2, y: safeTop + 15,
+                                       width: sigVideoCaption.bounds.width, height: 12)
+        let rightStart = rx
+
+        // ---- 再排左侧（XJY / 设置 / 飞机状态 / 模式），放不下就压缩模式，再放不下就藏模式 ----
+        let avail = rightStart - 6
+        var x: CGFloat = 8
+        logoLabel.frame = CGRect(x: x, y: safeTop, width: 30, height: barH)
+        x += 31
+
+        settingsButton.frame = CGRect(x: x, y: safeTop, width: 30, height: barH)
+        x += 33
+
+        statusButton.titleLabel?.sizeToFit()
+        var stW = max(46, min(68, (statusButton.titleLabel?.bounds.width ?? 46) + 10))
+        var mdW: CGFloat = 0
+        modeLabel.sizeToFit()
+        if let tl = modeLabel.text, !tl.isEmpty, tl != "--" {
+            mdW = min(50, modeLabel.bounds.width + 4)
         } else {
-            layoutPortrait(w: w, h: h, safeBottom: safeBottom)
+            mdW = 0
         }
+        let room = avail - x
+        if room < stW {
+            stW = max(30, room)
+            mdW = 0
+        } else if room - stW - 2 < mdW {
+            mdW = max(0, room - stW - 2)
+            if mdW < 22 { mdW = 0 }
+        }
+        statusButton.frame = CGRect(x: x, y: safeTop, width: stW, height: barH)
+        x += stW + 2
+        modeLabel.isHidden = (mdW <= 0)
+        modeLabel.frame = CGRect(x: x, y: safeTop, width: mdW, height: barH)
+    }
 
-        // ------- Toast（共用） -------
-        toastLabel.frame = CGRect(x: 40, y: h * 0.36, width: w - 80, height: 40)
-        toastLabel.sizeToFit()
-        toastLabel.frame = CGRect(x: (w - toastLabel.bounds.width) / 2,
-                                  y: h * 0.36,
-                                  width: toastLabel.bounds.width,
-                                  height: toastLabel.bounds.height)
-        toastBG.frame = toastLabel.frame.insetBy(dx: -14, dy: -8)
-
-        fullMapOverlay?.frame = view.bounds
-        fullMap?.frame = view.bounds
-        if fullMapOverlay != nil {
-            layoutFullMapChrome(frame: view.bounds, safeTop: safeTop)
+    private func layoutVideoAndMap(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat) {
+        let barBottom = safeTop + 32
+        if mapExpanded {
+            let pixelW: CGFloat = min(118, w * 0.32)
+            let pixelH = pixelW * 0.72
+            videoView.frame = CGRect(x: 10, y: barBottom + 8, width: pixelW, height: pixelH)
+            videoBorder.frame = videoView.frame.insetBy(dx: -1.5, dy: -1.5)
+            videoBorder.isHidden = false
+            mapCollapseBtn.isHidden = false
+            mapCollapseBtn.frame = CGRect(x: (w - 96) / 2, y: h - safeBottom - 44, width: 96, height: 32)
+        } else {
+            videoView.frame = view.bounds
+            videoBorder.frame = .zero
+            videoBorder.isHidden = true
+            mapCollapseBtn.isHidden = true
         }
     }
 
-    /// 竖屏：左列姿态球 + 上下两条刻度带，右列竖排按钮
-    private func layoutPortrait(w: CGFloat, h: CGFloat, safeBottom: CGFloat) {
-        let ballSide: CGFloat = 100
-        ball.frame = CGRect(x: 8, y: topBar.frame.maxY + 10, width: ballSide, height: ballSide)
-        vsLabel.frame = CGRect(x: 8, y: ball.frame.maxY + 6, width: 110, height: 16)
-        timeLabel.frame = CGRect(x: 8, y: vsLabel.frame.maxY + 2, width: 110, height: 16)
+    private func layoutBottom(w: CGFloat, h: CGFloat, safeBottom: CGFloat) {
+        let miniW: CGFloat = 116
+        let miniH: CGFloat = 86
+        let miniY = h - safeBottom - 10 - miniH
+        miniMap.frame = CGRect(x: 8, y: miniY, width: miniW, height: miniH)
+        ball.frame = miniMap.frame
+        miniToggleBtn.frame = CGRect(x: 8, y: miniY - 26, width: 62, height: 22)
 
-        let btnX = w - 56
-        gearButton.frame = CGRect(x: btnX, y: topBar.frame.maxY + 10, width: 40, height: 40)
-        mapButton.frame = CGRect(x: btnX, y: gearButton.frame.maxY + 8, width: 40, height: 40)
-        photoButton.frame = CGRect(x: btnX - 5, y: mapButton.frame.maxY + 14, width: 50, height: 50)
-        recordButton.frame = CGRect(x: btnX - 5, y: photoButton.frame.maxY + 10, width: 50, height: 50)
-        camButton.frame = CGRect(x: btnX, y: recordButton.frame.maxY + 8, width: 40, height: 40)
-        rthButton.frame = CGRect(x: btnX, y: camButton.frame.maxY + 8, width: 40, height: 40)
-
-        let tapeW: CGFloat = 104
-        let tapeH: CGFloat = 112
-        let tapeY = timeLabel.frame.maxY + 12
-        altTape.frame = CGRect(x: 8, y: tapeY, width: tapeW, height: tapeH)
-        spdTape.frame = CGRect(x: 8, y: tapeY + tapeH + 8, width: tapeW, height: tapeH)
-
-        let bottomY = h - safeBottom - 96
-        miniMap.frame = CGRect(x: 8, y: bottomY - 34, width: 118, height: 86)
-        slide.frame = CGRect(x: w / 2 - 105, y: bottomY + 6, width: 210, height: 52)
+        hLabel.sizeToFit()
+        dLabel.sizeToFit()
+        let maxW = max(40, w - miniMap.frame.maxX - 16)
+        let lw = min(maxW, max(hLabel.bounds.width, dLabel.bounds.width) + 4)
+        dLabel.frame = CGRect(x: miniMap.frame.maxX + 10, y: miniMap.frame.maxY - 18, width: lw, height: 18)
+        hLabel.frame = CGRect(x: miniMap.frame.maxX + 10, y: miniMap.frame.maxY - 38, width: lw, height: 18)
     }
 
-    /// 横屏：竖向空间只有 300 出头，必须压缩。
-    /// 左列姿态球缩到 76，两条刻度带改成并排横放（各 96×86）；
-    /// 右列按钮整体缩小并收紧间距；底部滑动条与地图贴近安全区。
-    private func layoutLandscape(w: CGFloat, h: CGFloat, safeBottom: CGFloat) {
-        let ballSide: CGFloat = 76
-        ball.frame = CGRect(x: 8, y: topBar.frame.maxY + 6, width: ballSide, height: ballSide)
-        vsLabel.frame = CGRect(x: 8, y: ball.frame.maxY + 4, width: 104, height: 15)
-        timeLabel.frame = CGRect(x: 8, y: vsLabel.frame.maxY + 1, width: 104, height: 15)
+    private func layoutRail(w: CGFloat, h: CGFloat) {
+        let cx = w - 36
+        let shutterS: CGFloat = 62
+        let shutterY = h * 0.50
+        shutterBtn.frame = CGRect(x: cx - shutterS / 2, y: shutterY, width: shutterS, height: shutterS)
+        shutterBtn.layer.cornerRadius = shutterS / 2
+        layoutShutterInner()
+        modeSwitchBtn.frame = CGRect(x: cx - 21, y: shutterY - 54, width: 42, height: 42)
+        galleryBtn.frame = CGRect(x: cx - 21, y: shutterY + shutterS + 12, width: 42, height: 42)
+        zoomBtn.frame = CGRect(x: shutterBtn.frame.minX - 52, y: shutterBtn.frame.midY - 20, width: 40, height: 40)
+    }
 
-        let tapeW: CGFloat = 96
-        let tapeH: CGFloat = 84
-        let tapeY = timeLabel.frame.maxY + 6
-        altTape.frame = CGRect(x: 8, y: tapeY, width: tapeW, height: tapeH)
-        spdTape.frame = CGRect(x: 8 + tapeW + 6, y: tapeY, width: tapeW, height: tapeH)
+    private func layoutToast(w: CGFloat, h: CGFloat) {
+        placeholderLabel.frame = CGRect(x: 20, y: h / 2 - 30, width: w - 40, height: 60)
+        placeholderLabel.textAlignment = .center
+        placeholderLabel.numberOfLines = 2
+    }
 
-        // 右列：小按钮 34，快门 44，总高约 34*4 + 44*2 + 间距 ≈ 250
-        let s1: CGFloat = 34
-        let s2: CGFloat = 44
-        let btnX = w - 56
-        var y = topBar.frame.maxY + 6
-        gearButton.frame = CGRect(x: btnX, y: y, width: s1, height: s1)
-        y = gearButton.frame.maxY + 5
-        mapButton.frame = CGRect(x: btnX, y: y, width: s1, height: s1)
-        y = mapButton.frame.maxY + 8
-        photoButton.frame = CGRect(x: btnX - 5, y: y, width: s2, height: s2)
-        y = photoButton.frame.maxY + 6
-        recordButton.frame = CGRect(x: btnX - 5, y: y, width: s2, height: s2)
-        y = recordButton.frame.maxY + 5
-        camButton.frame = CGRect(x: btnX, y: y, width: s1, height: s1)
-        y = camButton.frame.maxY + 5
-        rthButton.frame = CGRect(x: btnX, y: y, width: s1, height: s1)
+    private func layoutShutterInner() {
+        let s = shutterBtn.bounds.width
+        guard s > 1 else { return }
+        if shootMode == 1 {
+            // 录像：红色圆角方块
+            let side = s * 0.40
+            shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
+            shutterInner.layer.cornerRadius = 5
+            shutterInner.backgroundColor = Theme.red
+        } else {
+            let side = s * 0.74
+            shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
+            shutterInner.layer.cornerRadius = side / 2
+            shutterInner.backgroundColor = .white
+        }
+    }
 
-        // 底部：地图靠左下，滑动条居中偏下，都给安全区留 6pt
-        let mapW: CGFloat = 104
-        let mapH: CGFloat = 76
-        miniMap.frame = CGRect(x: 8, y: h - safeBottom - mapH - 6, width: mapW, height: mapH)
-        slide.frame = CGRect(x: w / 2 - 95, y: h - safeBottom - 50, width: 190, height: 44)
+    private func applyHudVisibility() {
+        let showMini = !mapExpanded && !hudHidden
+        miniMap.isHidden = !(showMini && miniMode == 0)
+        ball.isHidden = !(showMini && miniMode == 1)
+        miniToggleBtn.isHidden = !showMini
+        hLabel.isHidden = !showMini
+        dLabel.isHidden = !showMini
+        for v in [modeSwitchBtn, shutterBtn, galleryBtn, zoomBtn] {
+            v.isHidden = mapExpanded || hudHidden
+        }
+        fullMap.isHidden = !mapExpanded
+        topBar.isHidden = hudHidden
+        placeholderLabel.isHidden = (latestFrame != nil) || mapExpanded
     }
 
     // MARK: - 连接
 
     private func startConnections() {
-        telemetry.start(host: host, port: telemetryPort, transport: FlyViewController.currentTransport())
-        applyVideoSource()
-        SoundFX.shared.connect()
+        fydHost = prefs.fydHost
+        telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
+        video.start()
+        fyd.start(host: fydHost)
     }
 
-    /// 设置页选的可执行链路：0 UDP / 1 TCP / 2 蓝牙
     static func currentTransport() -> TelemetryReceiver.Transport {
         switch Prefs.shared.telemetryMode {
         case 1: return .tcp
@@ -374,58 +461,10 @@ final class FlyViewController: UIViewController {
         }
     }
 
-    /// 图传来源三选一：
-    ///   0 = 自研 FYD（自己拆 JPEG）
-    ///   1 = GoPro HERO3 直连（手机连相机热点，拉 8080 的 m3u8）
-    ///   2 = ESP32 中继（手机连 F1-GS 热点，收 F1Link 固件转发来的 MPEG-TS，UDP 5600）
-    private func applyVideoSource() {
-        let src = Prefs.shared.videoSource
-        let gopro = (src == 1)
-        let relay = (src == 2)
-        let selfStream = !(gopro || relay)
-
-        if selfStream {
-            video.start()
-            fyd.start(host: host)
-        } else {
-            video.stop()
-            fyd.stop()
-        }
-
-        // 画面层：三选一，互斥
-        goproView.isHidden = !gopro
-        relayView.isHidden = !relay
-        videoView.isHidden = !selfStream
-        placeholderLabel.isHidden = !selfStream
-        // 中继模式下指令按钮置灰（固件不解析 MAVLink 指令）
-        rthButton.alpha = relay ? 0.35 : 1.0
-        // FYD 专有按钮：GoPro / 中继没有这些私有指令，直接藏掉，不做假控件
-        photoButton.isHidden = !selfStream
-        recordButton.isHidden = !selfStream
-        camButton.isHidden = !selfStream
-
-        if gopro {
-            relayView.stop()
-            goproView.onStatus = { [weak self] text in
-                self?.flashToast(text)
-            }
-            goproView.start(urlString: Prefs.shared.goproURL)
-        } else if relay {
-            goproView.stop()
-            relayView.onStatus = { [weak self] text in
-                self?.flashToast(text)
-            }
-            let p = Prefs.shared.relayPort
-            relayView.start(port: UInt16(p > 0 && p < 65536 ? p : 5600))
-        } else {
-            goproView.stop()
-            relayView.stop()
-        }
-    }
-
     private func reconnect(host newHost: String, port: UInt16) {
-        host = newHost
+        fydHost = newHost
         telemetryPort = port
+        prefs.fydHost = newHost
         telemetry.stop()
         video.stop()
         fyd.stop()
@@ -441,8 +480,6 @@ final class FlyViewController: UIViewController {
         telemetry.stop()
         video.stop()
         fyd.stop()
-        goproView.stop()
-        relayView.stop()
         SoundFX.shared.disconnect()
         flashToast("已断开连接")
     }
@@ -457,14 +494,18 @@ final class FlyViewController: UIViewController {
 
         telemetry.$statusText
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateStatusLine() }
+            .sink { [weak self] _ in self?.updateSignals() }
             .store(in: &bag)
 
-        // 固件 STATUSTEXT：F1Link 用它报 "CAM: 直播中" 这类事件，直接弹到 HUD 上
+        telemetry.$bleRssi
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateSignals() }
+            .store(in: &bag)
+
         telemetry.$telemetry
             .receive(on: DispatchQueue.main)
             .sink { [weak self] t in
-                guard let text = t.firmwareText, text != self?.lastFirmwareText else { return }
+                guard let text = t.firmwareText, !text.isEmpty, text != self?.lastFirmwareText else { return }
                 self?.lastFirmwareText = text
                 self?.flashToast("固件：\(text)")
             }
@@ -479,155 +520,121 @@ final class FlyViewController: UIViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] mode in
                 self?.fyd.onVideoModeDetected(mode)
-                self?.updateStatusLine()
+                self?.updateSignals()
             }
             .store(in: &bag)
 
         video.$fps
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateStatusLine() }
-            .store(in: &bag)
-
-        fyd.$hnStatus
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateStatusLine() }
+            .sink { [weak self] _ in self?.updateSignals() }
             .store(in: &bag)
 
         fyd.$recording
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] on in self?.recordButton.setTint(on ? Theme.red : UIColor.white) }
+            .sink { [weak self] _ in self?.layoutShutterInner() }
             .store(in: &bag)
 
-        prefs.$metric
+        fyd.$lastAction
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshUnits() }
-            .store(in: &bag)
-
-        prefs.$showTrack
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] on in
-                self?.miniMap.setShowTrack(on)
-                self?.fullMap?.setShowTrack(on)
+            .dropFirst()
+            .sink { [weak self] text in
+                if !text.isEmpty { self?.flashToast(text) }
             }
             .store(in: &bag)
-
-        telemetry.$bleRssi
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateLinkHUD() }
-            .store(in: &bag)
-
-        prefs.$soundOn
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] on in self?.applySoundSetting(on) }
-            .store(in: &bag)
     }
 
-    private func applySoundSetting(_ on: Bool) {
-        SoundFX.shared.enabled = on
-    }
-
-    // MARK: - 应用数据
+    // MARK: - 遥测 → HUD
 
     private func applyTelemetry(_ t: Telemetry) {
-        let started = (telemetry.lastUpdate != nil && Date().timeIntervalSince(telemetry.lastUpdate!) < 5)
+        let fresh = telemetry.lastUpdate != nil && Date().timeIntervalSince(telemetry.lastUpdate!) < 5
 
-        // 模式
-        if let m = t.mode, !m.isEmpty {
-            modeLabel.text = m
+        // 飞行状态（"可以起飞"）
+        if !fresh {
+            setStatusButton("无遥测", color: UIColor.white.withAlphaComponent(0.55))
+        } else if t.armed == true {
+            setStatusButton("飞行中", color: Theme.green)
+        } else if (t.fix ?? 0) >= 3 && (t.sats ?? 0) >= 6 {
+            setStatusButton("可以起飞", color: Theme.green)
+        } else {
+            setStatusButton("未定位", color: Theme.yellow)
+        }
+
+        // 飞行模式：P-GPS / P-ATTI / RTH / WP / ANGLE
+        if fresh, let cm = t.customMode {
+            let m = MavlinkParser.modeName(cm, armed: t.armed == true)
+            if modeLabel.text != m { modeLabel.text = m }
             modeLabel.textColor = Theme.green
         } else {
-            modeLabel.text = started ? "无模式数据" : "无数据"
+            if modeLabel.text != "--" { modeLabel.text = "--" }
             modeLabel.textColor = UIColor.white.withAlphaComponent(0.45)
         }
 
-        // 姿态
-        ball.rollDeg = t.roll
-        ball.pitchDeg = t.pitch
+        // 姿态球
+        ball.rollDeg = fresh ? t.roll : nil
+        ball.pitchDeg = fresh ? t.pitch : nil
 
-        // 高度 / 速度
-        if let a = t.alt {
-            altTape.value = prefs.metric ? a : a * 3.28084
-            altTape.unit = prefs.metric ? "m" : "ft"
+        // 电池：百分比 + 电压（例：16% 10.0V）
+        var soc = t.soc
+        if soc == nil { soc = fyd.batteryFromCamera }
+        var bt = "--"
+        if let s = soc { bt = "\(s)%" }
+        if let v = t.vbat { bt += String(format: " %.1fV", v) }
+        if battLabel.text != bt { battLabel.text = bt }
+        if let s = soc {
+            battLabel.textColor = s <= prefs.severeSoc ? Theme.red : (s <= prefs.lowSoc ? Theme.yellow : .white)
+            battIcon.image = AssetLoader.templateImage(s <= prefs.lowSoc ? "fmd_osd_battery1_low" : "fmd_osd_battery_nor")
         } else {
-            altTape.value = nil
-        }
-        if let s = t.speed {
-            spdTape.value = prefs.metric ? s : s * 2.23694
-            spdTape.unit = prefs.metric ? "m/s" : "mph"
-        } else {
-            spdTape.value = nil
-        }
-
-        // 垂直速度：用高度采样算
-        if let a = t.alt {
-            if let (lastDate, lastAlt) = lastAltSample {
-                let dt = Date().timeIntervalSince(lastDate)
-                if dt > 0.2 {
-                    verticalSpeed = (a - lastAlt) / dt
-                    lastAltSample = (Date(), a)
-                }
-            } else {
-                lastAltSample = (Date(), a)
-            }
-        } else {
-            lastAltSample = nil
-            verticalSpeed = 0
-        }
-        vsLabel.text = String(format: "V.S %@%@",
-                              prefs.metric ? String(format: "%.1f", verticalSpeed) : String(format: "%.1f", verticalSpeed * 3.28084),
-                              prefs.metric ? "m/s" : "ft/s")
-        vsLabel.textColor = UIColor.white.withAlphaComponent(0.85)
-
-        // 电量
-        var pct: Int? = t.soc
-        if pct == nil { pct = fyd.batteryFromCamera }
-        if let p = pct {
-            lastBatteryPercent = p
-            battLabel.text = "\(p)%"
-            battLabel.textColor = p <= prefs.severeSoc ? Theme.red : (p <= prefs.lowSoc ? Theme.yellow : .white)
-            battIcon.image = AssetLoader.templateImage(p <= prefs.lowSoc ? "fmd_osd_battery1_low" : "fmd_osd_battery_nor")
-            handleBattery(p)
-        } else {
-            battLabel.text = t.vbat == nil ? "--" : String(format: "%.1fV", t.vbat!)
             battLabel.textColor = .white
+            battIcon.image = AssetLoader.templateImage("fmd_osd_battery_nor")
         }
-        battLabel.sizeToFit()
 
-        // GPS
-        if let sats = t.sats {
-            gpsLabel.text = "\(sats)"
-            gpsLabel.textColor = sats >= 6 ? .white : Theme.yellow
-        } else {
-            gpsLabel.text = "--"
+        // GPS 卫星数
+        let gt = t.sats == nil ? "GPS:--" : "GPS:\(t.sats!)"
+        if gpsLabel.text != gt { gpsLabel.text = gt }
+        gpsLabel.textColor = (t.sats ?? 0) >= 6 ? .white : Theme.yellow
+
+        // H：高度 + 垂直速度（VFR_HUD climb）
+        if fresh, let a = t.alt {
+            var s = String(format: "H: %.0fm", a)
+            if let c = t.climb {
+                s += String(format: "  %+.1fm/s", c)
+            } else {
+                s += "  --"
+            }
+            if hLabel.text != s { hLabel.text = s }
+        } else if hLabel.text != "H: --" {
+            hLabel.text = "H: --"
         }
-        gpsLabel.sizeToFit()
 
-        // RC
-        if let rssi = t.rcRssi {
-            rcLabel.text = "\(rssi)%"
-            rcLabel.textColor = rssi > 40 ? .white : Theme.yellow
-        } else {
-            rcLabel.text = "--"
+        // D：距返航点 + 水平速度
+        if fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 {
+            if homeCoord == nil { homeCoord = (la, lo) }
+            var s = "D: --"
+            if let home = homeCoord {
+                s = String(format: "D: %.0fm", AircraftStatusViewController.distance(home, (la, lo)))
+            }
+            if let sp = t.speed { s += String(format: "  %.1fm/s", sp) } else { s += "  --" }
+            if dLabel.text != s { dLabel.text = s }
+        } else if dLabel.text != "D: --" {
+            dLabel.text = "D: --"
         }
-        rcLabel.sizeToFit()
 
-        // 地图 / 航迹 / 返航点
-        updateMapData(t, started: started)
-        updateStatusLine()
-        view.setNeedsLayout()
+        updateMapData(t, fresh: fresh)
+        updateSignals()
     }
 
-    private func updateMapData(_ t: Telemetry, started: Bool) {
-        guard let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else { return }
-
-        if homeCoord == nil {
-            homeCoord = (la, lo)
-            SoundFX.shared.homePointUpdated()
+    private func setStatusButton(_ text: String, color: UIColor) {
+        if statusButton.title(for: .normal) != text {
+            statusButton.setTitle(text, for: .normal)
+            view.setNeedsLayout()
         }
+        statusButton.setTitleColor(color, for: .normal)
+    }
 
+    private func updateMapData(_ t: Telemetry, fresh: Bool) {
+        guard fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else { return }
         if let last = lastTrack {
-            let d = distanceMeters(last, (la, lo))
-            if d >= 2.0 {
+            if AircraftStatusViewController.distance(last, (la, lo)) >= 2.0 {
                 track.append((la, lo))
                 lastTrack = (la, lo)
                 if track.count > 600 { track.removeFirst() }
@@ -636,142 +643,149 @@ final class FlyViewController: UIViewController {
             lastTrack = (la, lo)
             track.append((la, lo))
         }
-
         miniMap.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
-        miniMap.setShowTrack(self.showTrack)
+        miniMap.setShowTrack(prefs.showTrack)
         miniMap.setOverlay(heading: t.heading, home: homeCoord, track: track)
-        fullMap?.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
-        fullMap?.setOverlay(heading: t.heading, home: homeCoord, track: track)
+        fullMap.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
+        fullMap.setShowTrack(prefs.showTrack)
+        fullMap.setOverlay(heading: t.heading, home: homeCoord, track: track)
     }
 
-    /// 蓝牙模式下画两条链路强度：蓝牙（手机↔地面板）和空链（机上↔地面 WiFi）。
-    /// 空链手机测不到，靠固件用 NAMED_VALUE_FLOAT("wl_rssi") 上报；没上报就显示「--」，不编数字。
-    private func updateLinkHUD() {
-        let bleMode = Prefs.shared.telemetryMode == 2
-        linkLabel.isHidden = !bleMode
-        guard bleMode else { return }
-        let bt = telemetry.bleRssi
-        let air = telemetry.telemetry.linkRssi
-        var text = bt == nil ? "蓝牙 ---- --" : "蓝牙 \(bars(bt!)) \(bt!)dBm"
-        text += air == nil ? "    空链 ---- --" : "    空链 \(bars(air!)) \(air!)dBm"
-        if let loss = telemetry.telemetry.linkLoss {
-            text += String(format: "  丢 %.0f%%", loss)
+    /// 顶栏两个信号：图传（按 fps 判健康度）+ 飞机（空中链路 RSSI，没上报就退回蓝牙 RSSI）
+    private func updateSignals() {
+        // 图传
+        var vLevel = 0
+        if video.fps >= 15 { vLevel = 5 }
+        else if video.fps >= 10 { vLevel = 4 }
+        else if video.fps >= 5 { vLevel = 3 }
+        else if video.fps > 0 { vLevel = 2 }
+        else if video.frame != nil { vLevel = 1 }
+        sigVideoIcon.image = AssetLoader.templateImage("fmd_osd_signal_level_\(vLevel)")
+        sigVideoIcon.tintColor = vLevel >= 3 ? .white : (vLevel >= 1 ? Theme.yellow : Theme.red)
+
+        // 飞机：优先固件上报的空中链路，其次蓝牙 RSSI
+        let dbm = telemetry.telemetry.linkRssi ?? telemetry.bleRssi
+        var aLevel = 0
+        if let d = dbm {
+            if d >= -55 { aLevel = 5 }
+            else if d >= -65 { aLevel = 4 }
+            else if d >= -75 { aLevel = 3 }
+            else if d >= -85 { aLevel = 2 }
+            else { aLevel = 1 }
         }
-        linkLabel.text = text
+        sigAirIcon.image = AssetLoader.templateImage("fmd_osd_signal_level_\(aLevel)")
+        sigAirIcon.tintColor = dbm == nil ? UIColor.white.withAlphaComponent(0.45)
+            : (aLevel >= 3 ? .white : (aLevel >= 1 ? Theme.yellow : Theme.red))
     }
 
-    /// dBm → 五格条（数值自负，越接近 0 越好）
-    private func bars(_ dbm: Int) -> String {
-        let n: Int
-        if dbm >= -55 { n = 5 }
-        else if dbm >= -65 { n = 4 }
-        else if dbm >= -75 { n = 3 }
-        else if dbm >= -85 { n = 2 }
-        else { n = 1 }
-        return String(repeating: "▮", count: n) + String(repeating: "▯", count: 5 - n)
-    }
-
-    private func updateStatusLine() {
-        let telOK = telemetry.lastUpdate != nil && Date().timeIntervalSince(telemetry.lastUpdate!) < 5
-        let vidOK = video.frame != nil || goproView.isStreaming || relayView.isStreaming
-        var parts: [String] = []
-        if telOK {
-            parts.append("遥测 ✓")
-        } else if telemetry.rxDatagrams == 0 {
-            parts.append("遥测 -- 0 包")           // 网络层面就没通
-        } else if telemetry.rxFrames == 0 {
-            parts.append("遥测 -- \(telemetry.rxDatagrams) 包 0 帧")   // 端口/帧格式不对
-        } else {
-            parts.append("遥测 -- \(telemetry.rxFrames) 帧 · \(telemetry.lastMsgName)")
-        }
-        parts.append(vidOK ? "图传 ✓ \(video.fps)fps" : "图传 --")
-        if !fyd.hnStatus.isEmpty && fyd.hnStatus != "未连接" {
-            parts.append("控制 \(fyd.hnStatus)")
-        }
-        statusLabel.text = parts.joined(separator: "  ·  ")
-        statusLabel.textColor = (telOK || vidOK) ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.45)
-        updateLinkHUD()
-    }
+    // MARK: - 图传画面
 
     private func applyFrame(_ img: UIImage?) {
-        videoView.image = img
-        placeholderLabel.isHidden = (img != nil)
-        miniMap.isHidden = false
-    }
-
-    private func refreshUnits() {
-        if let last = telemetry.telemetry.alt {
-            altTape.value = prefs.metric ? last : last * 3.28084
-        }
-        if let s = telemetry.telemetry.speed {
-            spdTape.value = prefs.metric ? s : s * 2.23694
-        }
-    }
-
-    // MARK: - 电量逻辑（真实阈值 + 真实 RTL）
-
-    private func handleBattery(_ pct: Int) {
-        let started = telemetry.lastUpdate != nil
-
-        if pct <= prefs.severeSoc {
-            if lowWarnLevel < 2 {
-                lowWarnLevel = 2
-                lastSevereWarnAt = Date()
-                SoundFX.shared.seriousLowBattery()
-            }
-            if prefs.smartRth && !autoRtlSent && started {
-                autoRtlSent = true
-                telemetry.send(MavlinkCommands.rtl())
-                SoundFX.shared.goHome()
-                flashToast("严重低电量：已自动发送返航指令（RTL）")
-            }
-        } else if pct <= prefs.lowSoc {
-            if lowWarnLevel < 1 {
-                lowWarnLevel = 1
-                lastSevereWarnAt = .distantPast
-                SoundFX.shared.lowBattery()
-            }
+        latestFrame = img
+        if let i = img {
+            videoView.image = zoomed(i, zoom: zoomLevels[zoomIdx])
         } else {
-            lowWarnLevel = 0
-            lastSevereWarnAt = .distantPast
-            autoRtlSent = false
+            videoView.image = nil
         }
-
-        // 严重低电量时每 10 秒重播一次
-        if lowWarnLevel == 2 && Date().timeIntervalSince(lastSevereWarnAt) >= 10 {
-            lastSevereWarnAt = Date()
-            SoundFX.shared.seriousLowBattery()
-        }
+        placeholderLabel.isHidden = (img != nil) || mapExpanded
     }
 
-    // MARK: - 计时
+    /// 数码变焦：中心裁 1/zoom 再拉回整屏（纯软件裁切，不改相机）
+    private func zoomed(_ img: UIImage, zoom: CGFloat) -> UIImage {
+        guard zoom > 1.001, let cg = img.cgImage else { return img }
+        let w = CGFloat(cg.width)
+        let h = CGFloat(cg.height)
+        let cw = w / zoom
+        let ch = h / zoom
+        let rect = CGRect(x: (w - cw) / 2, y: (h - ch) / 2, width: cw, height: ch).integral
+        guard let cropped = cg.cropping(to: rect) else { return img }
+        return UIImage(cgImage: cropped, scale: img.scale, orientation: img.imageOrientation)
+    }
 
-    private func startFlightTimer() {
+    // MARK: - 定时（每秒刷一次，保证 5 秒无遥测能自动变"无遥测"）
+
+    private func startTimer() {
         flightTimer = Timer.scheduledTimer(timeInterval: 1.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
     }
 
     @objc private func tick() {
-        updateStatusLine()
-        guard telemetry.lastUpdate != nil, Date().timeIntervalSince(telemetry.lastUpdate!) < 5 else {
-            timeLabel.text = "00:00"
-            return
-        }
-        flightSeconds += 1
-        timeLabel.text = String(format: "%02d:%02d", flightSeconds / 60, flightSeconds % 60)
-
-        // 电量超时重播检查（没收到新遥测时也能跑）
-        if let p = lastBatteryPercent, p <= prefs.severeSoc, Date().timeIntervalSince(lastSevereWarnAt) >= 10 {
-            lastSevereWarnAt = Date()
-            SoundFX.shared.seriousLowBattery()
-        }
+        applyTelemetry(telemetry.telemetry)
     }
 
     // MARK: - 动作
 
+    @objc private func toggleMiniMode() {
+        miniMode = miniMode == 0 ? 1 : 0
+        miniToggleBtn.setTitle(miniMode == 0 ? "姿态球" : "地图", for: .normal)
+        SoundFX.shared.click()
+        view.setNeedsLayout()
+    }
+
+    @objc private func openFullMap() {
+        guard !mapExpanded else { return }
+        SoundFX.shared.popup()
+        mapExpanded = true
+        view.setNeedsLayout()
+    }
+
+    @objc private func collapseMap() {
+        guard mapExpanded else { return }
+        SoundFX.shared.click()
+        mapExpanded = false
+        view.setNeedsLayout()
+    }
+
+    @objc private func videoTapped() {
+        if mapExpanded { collapseMap() }
+    }
+
+    @objc private func toggleHUD() {
+        hudHidden = !hudHidden
+        view.setNeedsLayout()
+    }
+
+    @objc private func cycleZoom() {
+        zoomIdx = (zoomIdx + 1) % zoomLevels.count
+        let z = zoomLevels[zoomIdx]
+        zoomBtn.setTitle(z == 1 ? "1X" : "\(Int(z))X", for: .normal)
+        SoundFX.shared.click()
+        if let f = latestFrame {
+            videoView.image = zoomed(f, zoom: z)
+        }
+        flashToast(z == 1 ? "数码变焦 1X（原始画面）" : "数码变焦 \(Int(z))X（软件裁切画面中心）")
+    }
+
+    @objc private func cycleShootMode() {
+        shootMode = shootMode == 0 ? 1 : 0
+        modeSwitchBtn.setTitle(shootMode == 0 ? "拍照" : "录像", for: .normal)
+        layoutShutterInner()
+        SoundFX.shared.click()
+        flashToast(shootMode == 0 ? "已切到拍照模式（按快门发拍照指令）" : "已切到录像模式（按快门开始/停止录像）")
+    }
+
+    @objc private func shutterTapped() {
+        if shootMode == 0 {
+            fyd.takePhoto()
+            SoundFX.shared.shutter()
+            flashShot()
+            flashToast("拍照指令已发送")
+        } else {
+            let starting = !fyd.recording
+            fyd.toggleRecording()
+            SoundFX.shared.click()
+            flashToast(starting ? "录像中…" : "录像已停止")
+        }
+    }
+
+    private func flashShot() {
+        flashView.alpha = 0.85
+        UIView.animate(withDuration: 0.28, animations: { self.flashView.alpha = 0 }, completion: nil)
+    }
+
     @objc private func openSettings() {
         SoundFX.shared.click()
         let vc = SettingsViewController()
-        vc.host = host
+        vc.host = fydHost
         vc.telemetryPort = telemetryPort
         vc.onApply = { [weak self] newHost, newPort in
             self?.reconnect(host: newHost, port: newPort)
@@ -783,204 +797,32 @@ final class FlyViewController: UIViewController {
         present(vc, animated: true, completion: nil)
     }
 
-    @objc private func openFullMap() {
-        SoundFX.shared.popup()
-        if fullMapOverlay != nil { return }
-
-        let overlay = UIView(frame: view.bounds)
-        overlay.backgroundColor = .black
-        overlay.alpha = 0
-
-        let map = BingMapUIView(frame: view.bounds)
-        map.zoom = 16
-        map.follow = true
-        map.showTrack = self.showTrack
-        overlay.addSubview(map)
-
-        let close = GlassButton(iconName: "ic_close", title: "关闭", size: 44)
-        close.addTarget(self, action: #selector(closeFullMap), for: .touchUpInside)
-        overlay.addSubview(close)
-        fullMapClose = close
-
-        // 缩放组：+ / - / 回到跟随
-        let controls = UIView(frame: .zero)
-        let plus = GlassButton(iconName: nil, title: "+", size: 44)
-        plus.addTarget(self, action: #selector(mapZoomIn), for: .touchUpInside)
-        let minus = GlassButton(iconName: nil, title: "−", size: 44)
-        minus.addTarget(self, action: #selector(mapZoomOut), for: .touchUpInside)
-        let reset = GlassButton(iconName: nil, title: "复位", size: 44)
-        reset.addTarget(self, action: #selector(mapZoomReset), for: .touchUpInside)
-        plus.frame = CGRect(x: 0, y: 0, width: 52, height: 52)
-        minus.frame = CGRect(x: 0, y: 58, width: 52, height: 52)
-        reset.frame = CGRect(x: 0, y: 116, width: 52, height: 52)
-        controls.addSubview(plus)
-        controls.addSubview(minus)
-        controls.addSubview(reset)
-        overlay.addSubview(controls)
-        fullMapControls = controls
-
-        map.onZoomChanged = { [weak self] z in
-            self?.flashToast("地图缩放 \(z) 级")
-        }
-        layoutFullMapChrome(frame: view.bounds, safeTop: view.safeAreaInsets.top)
-
-        view.addSubview(overlay)
-        fullMapOverlay = overlay
-        fullMap = map
-
-        if let la = telemetry.telemetry.lat, let lo = telemetry.telemetry.lon {
-            map.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
-            map.setOverlay(heading: telemetry.telemetry.heading, home: homeCoord, track: track)
-        }
-
-        UIView.animate(withDuration: 0.2) {
-            overlay.alpha = 1
-        }
-    }
-
-    @objc private func closeFullMap() {
+    @objc private func openStatusDetail() {
         SoundFX.shared.click()
-        guard let overlay = fullMapOverlay else { return }
-        UIView.animate(withDuration: 0.18, animations: {
-            overlay.alpha = 0
-        }, completion: { _ in
-            overlay.removeFromSuperview()
-        })
-        fullMapOverlay = nil
-        fullMap = nil
-        fullMapClose = nil
-        fullMapControls = nil
+        let vc = AircraftStatusViewController()
+        vc.homeProvider = { [weak self] in self?.homeCoord }
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        present(vc, animated: true, completion: nil)
     }
 
-    @objc private func mapZoomIn() {
+    @objc private func openGallery() {
         SoundFX.shared.click()
-        guard let m = fullMap else { return }
-        m.setZoom(m.zoom + 1)
+        let vc = GalleryViewController(host: fydHost)
+        vc.modalPresentationStyle = .fullScreen
+        present(vc, animated: true, completion: nil)
     }
 
-    @objc private func mapZoomOut() {
-        SoundFX.shared.click()
-        guard let m = fullMap else { return }
-        m.setZoom(m.zoom - 1)
-    }
-
-    @objc private func mapZoomReset() {
-        SoundFX.shared.click()
-        fullMap?.resetZoom(16)
-        flashToast("已回到跟随模式 · 16 级")
-    }
-
-    /// 全屏地图上的「关闭 / 缩放」按钮位置（横竖屏都算一遍）
-    private func layoutFullMapChrome(frame: CGRect, safeTop: CGFloat) {
-        let rightEdge = frame.width - 60
-        fullMapClose?.frame = CGRect(x: rightEdge, y: safeTop + 8, width: 52, height: 52)
-        fullMapControls?.frame = CGRect(x: rightEdge, y: safeTop + 68, width: 52, height: 174)
-    }
-
-    @objc private func slideTriggered() {
-        guard isStarted else {
-            flashToast("未连接：指令未发送")
-            SoundFX.shared.warn()
-            return
-        }
-        guard !commandsUnavailable else {
-            flashToast("F1Link 固件只转发遥测，不收 MAVLink 指令，起飞按钮已禁用")
-            SoundFX.shared.warn()
-            return
-        }
-        SoundFX.shared.popup()
-        let alert = UIAlertController(
-            title: "自动起飞",
-            message: "将对飞控发送 ARM + TAKEOFF（目标高度 3 米）。请确认桨叶已展开、周围无人。",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel, handler: { _ in
-            SoundFX.shared.click()
-        }))
-        alert.addAction(UIAlertAction(title: "确认起飞", style: .destructive, handler: { [weak self] _ in
-            guard let self = self else { return }
-            SoundFX.shared.confirm()
-            for frame in MavlinkCommands.takeoffSequence(altMeters: 3.0) {
-                self.telemetry.send(frame)
-            }
-            SoundFX.shared.takeoff()
-            self.flashToast("已发送起飞指令（ARM + TAKEOFF 3m）")
-        }))
-        present(alert, animated: true, completion: nil)
-    }
-
-    @objc private func confirmRTH() {
-        guard isStarted else {
-            flashToast("未连接：指令未发送")
-            SoundFX.shared.warn()
-            return
-        }
-        guard !commandsUnavailable else {
-            flashToast("F1Link 固件只转发遥测，不收 MAVLink 指令，返航按钮已禁用")
-            SoundFX.shared.warn()
-            return
-        }
-        SoundFX.shared.popup()
-        let alert = UIAlertController(
-            title: "自动返航",
-            message: "将向飞控发送 MAVLink RTL（MAV_CMD_NAV_RETURN_TO_LAUNCH）。",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel, handler: { _ in
-            SoundFX.shared.click()
-        }))
-        alert.addAction(UIAlertAction(title: "确认返航", style: .destructive, handler: { [weak self] _ in
-            guard let self = self else { return }
-            SoundFX.shared.confirm()
-            self.telemetry.send(MavlinkCommands.rtl())
-            SoundFX.shared.goHome()
-            self.flashToast("已发送返航指令（RTL）")
-        }))
-        present(alert, animated: true, completion: nil)
-    }
-
-    @objc private func takePhoto() {
-        SoundFX.shared.shutter()
-        fyd.takePhoto()
-        flashToast("拍照指令已发送")
-    }
-
-    @objc private func toggleRecord() {
-        SoundFX.shared.click()
-        fyd.toggleRecording()
-        flashToast(fyd.recording ? "开始录像" : "停止录像")
-    }
-
-    @objc private func switchCamera() {
-        SoundFX.shared.click()
-        fyd.switchCamera()
-        flashToast("切换相机")
-    }
-
-    @objc private func toggleHUD() {
-        hudHidden.toggle()
-        UIView.animate(withDuration: 0.2) {
-            for v in self.hudViews {
-                v.alpha = self.hudHidden ? 0 : 1
-            }
-        }
-    }
-
-    private var isStarted: Bool {
-        guard let t = telemetry.lastUpdate else { return false }
-        return Date().timeIntervalSince(t) < 5
-    }
-
-    // MARK: - 提示
+    // MARK: - Toast
 
     func flashToast(_ text: String) {
+        let w = view.bounds.width
+        let h = view.bounds.height
+        guard w > 1, h > 1 else { return }
         toastLabel.text = text
         toastLabel.sizeToFit()
-        let w = view.bounds.width
-        toastLabel.frame = CGRect(x: (w - toastLabel.bounds.width) / 2,
-                                  y: view.bounds.height * 0.36,
-                                  width: toastLabel.bounds.width,
-                                  height: toastLabel.bounds.height)
+        let lw = min(w - 32, toastLabel.bounds.width)
+        toastLabel.frame = CGRect(x: (w - lw) / 2, y: h * 0.36, width: lw, height: toastLabel.bounds.height)
         toastBG.frame = toastLabel.frame.insetBy(dx: -14, dy: -8)
         toastBG.alpha = 0
         toastLabel.alpha = 0
@@ -993,13 +835,5 @@ final class FlyViewController: UIViewController {
                 self.toastLabel.alpha = 0
             }, completion: nil)
         })
-    }
-
-    // MARK: - 工具
-
-    private func distanceMeters(_ a: (Double, Double), _ b: (Double, Double)) -> Double {
-        let dy = (b.0 - a.0) * 111320.0
-        let dx = (b.1 - a.1) * 111320.0 * cos(a.0 * Double.pi / 180.0)
-        return sqrt(dx * dx + dy * dy)
     }
 }

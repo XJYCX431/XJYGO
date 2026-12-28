@@ -15,7 +15,7 @@ final class FydControl: ObservableObject {
     @Published var voiceOn = false
 
     private let queue = DispatchQueue(label: "xjy.fyd.control")
-    private var host = "192.168.4.1"
+    private var host = "192.168.1.1"
     private var running = false
     private var generation: UInt64 = 0
     private var mode: StreamMode = .idle

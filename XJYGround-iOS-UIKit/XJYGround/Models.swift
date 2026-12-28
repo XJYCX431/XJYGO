@@ -35,6 +35,10 @@ struct Telemetry: Equatable {
     var rcRaw: [Int]?
     var rcRssi: Int?
     var params: [String: Float] = [:]
+    /// 垂直速度（m/s，VFR_HUD climb；正=爬升）
+    var climb: Double?
+    /// HEARTBEAT 的 custom_mode（本固件：0 自稳 / 2 ALTHOLD / 16 POSHOLD / 3 WP / 6 RTH）
+    var customMode: UInt32?
     /// 固件发来的 STATUSTEXT（F1Link 用 "CAM: 直播中" 这类文本报状态）
     var firmwareText: String?
     /// 空中链路：机上 ESP32 ↔ 地面 ESP32 的 WiFi 信号（NAMED_VALUE_FLOAT "wl_rssi"，单位 dBm，负数）

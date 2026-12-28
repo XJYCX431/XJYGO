@@ -137,12 +137,26 @@ struct MavlinkParser {
     // MARK: - 各消息解析
 
     /// HEARTBEAT：解锁状态 + 模式
+    /// custom_mode（偏移 0，u32）由本固件定义：0 自稳 / 2 ALTHOLD / 16 POSHOLD / 3 WP / 6 RTH
     private mutating func applyHeartbeat(_ p: [UInt8]) -> Bool {
         guard p.count >= 9 else { return false }
         let baseMode = p[6]
         state.armed = (baseMode & 0x80) != 0
-        state.mode = (state.armed == true) ? "已解锁" : "已锁定"
+        let cm = leU32(p, 0)
+        state.customMode = cm
+        state.mode = MavlinkParser.modeName(cm, armed: state.armed == true)
         return true
+    }
+
+    /// custom_mode → 类似 DJI 的显示名（地面站顶栏用）
+    static func modeName(_ cm: UInt32, armed: Bool) -> String {
+        switch cm {
+        case 16: return "P-GPS"
+        case 2: return "P-ATTI"
+        case 3: return "WP"
+        case 6: return "RTH"
+        default: return armed ? "ANGLE" : "ANGLE"
+        }
     }
 
     /// SYS_STATUS：电池电压（mV）与剩余电量（%）
@@ -211,15 +225,19 @@ struct MavlinkParser {
         return true
     }
 
-    /// VFR_HUD：地速（m/s）、高度（m）、航向（度）
+    /// VFR_HUD：地速（m/s）、高度（m）、垂直速度、航向（度）
+    /// 注意：本固件的 VFR_HUD 是非标准布局（alt@8, climb@12, heading@16），
+    /// 和 v4 固件 xjy_mavlink.c 的 sendVfrHud 一一对应。
     private mutating func applyVfrHud(_ p: [UInt8]) -> Bool {
         guard p.count >= 20 else { return false }
         let groundspeed = leF32(p, 4)
         let alt = leF32(p, 8)
+        let climb = leF32(p, 12)
         let heading = Int(leI16(p, 16))
 
         state.speed = Double(groundspeed)
         state.alt = Double(alt)
+        state.climb = Double(climb)
         if heading >= 0 && heading < 360 {
             state.heading = Double(heading)
         }

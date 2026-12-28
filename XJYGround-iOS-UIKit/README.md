@@ -1,19 +1,15 @@
 # XJY 地面站 · iOS
 
-> ## ⚠️ 当前状态：存在 Bug（2026-12-27）
+> ## ⚠️ 当前状态：存在 Bug（2026-12-28）
 >
 > **图传能出画面，遥测读不出来。**
 >
-> - ✅ 图传：GoPro HLS / ESP32 中继 MPEG-TS 都能显示画面
+> - ✅ 图传：FYD 相机 WiFi（UDP 5555 / 2224 收帧）+ TCP 5252 / 2222 握手心跳已按 APK 逆向补齐
 > - ❌ 姿态（roll / pitch / yaw）、电压、电量、GPS、地速、高度：全部空值
-> - ❌ **MAVLink 数据读不出来**：手机连上中继，但收不到或解析不了遥测
+> - ❌ **MAVLink 数据读不出来**：手机连上相机 WiFi + 蓝牙收遥测，但遥测仍解析不出有效数据
 >
-> 根因未定位，正在排查。HUD 底部自检会显示 `遥测 -- 0 包` / `N 包 0 帧` / `N 帧 · msgX`。
+> 根因未定位，正在排查。点顶栏「飞机状态」能看到逐项自检（0 包 / 有包无帧 / 有帧无字段）。
 > 归档时请按"未完成"对待，别当成品。
->
-> **2026-12-27 新增**：遥测链路已增加第三条路——**蓝牙 BLE**（`BleLink.swift`，走 CoreBluetooth，
-> 不需要 MFi）。设计目标是手机 WiFi 专心连图传相机、遥测走蓝牙，从而绕开 ESP32 单射频的老问题。
-> 代码已就位、**尚未在真机 + 固件上联调通过**，因此仍按"未完成"对待。
 
 XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传 + GoPro HERO3 HLS 图传）。
 
@@ -46,9 +42,61 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
   - 蓝牙那一段是 iOS 自己 `readRSSI()` 读的，不需要固件配合
   - 空中那一段手机测不到，只能由地面板测了用 MAVLink 报上来；没报就显示 `--`，不编数字
   - 图传（相机 WiFi）那一段 iOS 拿不到 WiFi RSSI，用图传 fps / 码率 / 断流当健康度
-- 界面：顶栏（模式 / 电量 / GPS / 遥控信号）、姿态球、高度与速度刻度带、Bing 小地图 + 航迹、
-  右列按钮（设置 / 全屏地图 / 拍照 / 录像 / 切镜头 / 返航）、底部滑动起飞；横竖屏两套布局
+- 界面（2026-12-28 按手绘稿重绘，`FlyViewController.swift`）：见下一节「新版界面」
 - 地图：Bing 瓦片，双指缩放 / 双击放大 / ±与复位按钮，用户手动缩放后不再被遥测回调改回
+
+## 新版界面（按手绘稿重绘）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ XJY  设置  可以起飞  P-GPS  ▮图传 ▮飞机  GPS:6  🔋16% 10V │ ← 顶栏
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│                     图 传（手机 WiFi 直连相机）               │  拍照/录像
+│                                                              │     ○      ← 快门
+│                         [1X 变焦]                     [图库]  │
+│                                                              │
+│  [姿态球]                                                    │
+│  ┌────────┐  H: 799m  +0.0m/s                                │
+│  │ 小地图  │  D: 5000m  0.0m/s                                │
+│  └────────┘                                                  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+| 位置 | 内容 | 数据来源 |
+|---|---|---|
+| 顶栏 XJY | 工作室 logo | 固定文字 |
+| 顶栏 设置 | 打开设置面板 | `SettingsViewController`（地址默认 `192.168.1.1`） |
+| 顶栏 飞机状态 | `可以起飞` / `未定位` / `飞行中` / `无遥测`，**点了弹详情** | 遥测 fresh(<5s) + 解锁 + fix≥3 + 卫星≥6 |
+| 顶栏 模式 | `P-GPS` / `P-ATTI` / `WP` / `RTH` / `ANGLE` | HEARTBEAT `custom_mode` |
+| 顶栏 双信号 | ▮图传（按 fps 分 0–5 级）、▮飞机（空中链路 `wl_rssi`，没有就退回蓝牙 RSSI） | `VideoReceiver.fps`、`Telemetry.linkRssi`、`TelemetryReceiver.bleRssi` |
+| 顶栏 GPS | `GPS:6`（<6 变黄） | GPS_RAW_INT `satellites_visible` |
+| 顶栏 电量 | 图标 + `16% 10.0V` | SYS_STATUS / BATTERY_STATUS（没遥测时退回相机电量） |
+| 主区 图传 | 全屏 `VideoReceiver.frame`，长按隐藏/显示 HUD | FYD UDP 5555（HN）/ 2224（杰理） |
+| 左下 小地图 | Bing 瓦片 + 返航点 + 飞机位置 + 航迹；左上胶囊按钮切「姿态球 / 地图」 | `BingMapUIView`、`AttitudeBallUIView` |
+| 小地图点击放大 | 地图铺满全屏，图传缩成左上角 118pt 小窗（`收起地图` 或点小窗还原） | 同上 |
+| 底部 H | `H: 高度 + 垂直速度` | VFR_HUD alt / climb（本固件 climb@12） |
+| 底部 D | `D: 距返航点 + 水平速度` | GLOBAL_POSITION_INT / VFR_HUD ground speed |
+| 右栏 拍照/录像切换 | 切换快门语义（拍照发 cmd / 录像开停） | `FydControl.takePhoto()` / `toggleRecording()` |
+| 右栏 快门 | 拍照：白圆 + 闪白；录像：红方块 | 同上 |
+| 右栏 图库 | FTP 列相机 SD 卡、点文件下载预览 | `GalleryViewController` + `FTPClient`（`FTPX / 12345678`，端口 21） |
+| 右栏 1X | 数码变焦 1X → 2X → 4X（软件中心裁切，不改相机） | `FlyViewController.zoomed(_:zoom:)` |
+
+说明：
+- 遥测默认走 **BLE**（`Prefs.telemetryMode = 2`），手机 WiFi 专心连相机热点。
+- 所有数值没收到时一律显示 `--`，不编数字（不做假控件）。
+- 界面为纯代码 frame 布局，无 Storyboard / AutoLayout 约束；横竖屏都会按 `bounds` 重排。
+
+## FYD 图传协议（逆向自 FYD-UAV-V127.apk）
+
+详见 [`FYD图传协议分析.md`](FYD图传协议分析.md)，代码在 `FydControl.swift` / `VideoReceiver.swift` / `FTPClient.swift`：
+
+- 相机热点网关 `192.168.1.1`
+- 控制 TCP `5252`（HN 模式）：连上发 `01 01 02 10`、`02 01 03 20`，500ms 后 `09 01 C0 90`、`TIME ...`、`05 01 C0 50`、`0F 01 AF F0`、`0D 01 D0 D0`、`1B 01 C0 B1`；2s 后发 14 字节握手 `14 01 C0 41 + Cipher.Encrypt(rand10)`，期望回显 `14 01 C0 41 + rand 明文`；握手成功后 **每 1s 心跳 `0E 01 AF E0`**
+- Cipher：`out[n-1]=in[n-1]; out[i]=((((in[i]^out[i+1])+out[i+1])^0x8A)+60)&0xFF`
+- 预览：手机 UDP 监听 `5555`，设备推 9 字节头分片 JPEG（0x03 / frameId / seq / total …）
+- 杰理模式：控制 TCP `2222`（CTP ASCII），预览 UDP `2224`
+- 图库：FTP `192.168.1.1:21`，用户 `FTPX`，密码 `12345678`
 
 ## 编译
 
@@ -67,7 +115,10 @@ XJYGround/
 ├── Theme.swift                  配色 / 字体 / 资源加载
 ├── Widgets.swift                胶囊按钮、滑动确认、刻度带
 ├── AttitudeBallUIView.swift     姿态球（CoreGraphics 绘制）
-├── FlyViewController.swift      飞行主界面（图传 + HUD + 底部动作区 + 布局）
+├── FlyViewController.swift      飞行主界面（手绘稿：顶栏 / 图传 / 小地图 / H·D / 右栏）
+├── AircraftStatusViewController.swift  点「飞机状态」弹出的全字段详情面板
+├── GalleryViewController.swift  图库（FTP 列相机 SD 卡 + 下载预览）
+├── FTPClient.swift              极简 FTP 客户端（PASV / NLST / RETR）
 ├── SettingsViewController.swift 设置面板
 ├── BingMiniMapView.swift        小地图（Bing 瓦片 + 航迹 + 缩放）
 ├── Models.swift                 Telemetry 数据模型
@@ -81,6 +132,7 @@ XJYGround/
 ├── TSDemuxer.swift              MPEG-TS → H.264 解封装（HLS 与 UDP 中继共用）
 ├── GoproHLSPlayer.swift         自解 HLS：m3u8 → ts → TSDemuxer → 硬解
 ├── F1LinkVideoView.swift        ESP32 中继图传：UDP MPEG-TS + 统计 + 排查提示
+├── BleLink.swift                蓝牙 BLE（CoreBluetooth NUS）遥测链路
 └── SoundFX.swift                音效 / 语音播报
 ```
 
@@ -104,6 +156,9 @@ XJYGround/
 - GoPro HLS 延迟 1–3 秒，由相机侧分段决定，软件只能避免叠加延迟
 - 相机热点（`10.5.5.x`）与 ESP32 热点（`192.168.4.x`）不同网段：连着相机 WiFi 时收不到遥测，App 会自动把遥测 TCP 退回 UDP 监听并提示原因
 - 小地图瓦片来自 Bing，首次加载需要联网
+- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（23 个 .swift 全过），未在 Xcode / 真机上编译**
+- 数码变焦 1X/2X/4X 是软件中心裁切图传 JPEG，不是相机光学变焦（APK 里未见变焦指令）
+- 图库预览只下载到内存显示，不落相册（APK 的 FTP 只做到列目录 + 下载）
 
 ## 踩过的坑（留档）
 

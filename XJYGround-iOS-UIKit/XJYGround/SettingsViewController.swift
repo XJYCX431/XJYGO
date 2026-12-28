@@ -14,7 +14,7 @@ final class SettingsViewController: UIViewController {
 
     private var goproField: UITextField?
     private var relayPortField: UITextField?
-    var host: String = "192.168.4.1"
+    var host: String = "192.168.1.1"
     var telemetryPort: UInt16 = 14550
     var onApply: ((String, UInt16) -> Void)?
     var onDisconnect: (() -> Void)?
@@ -602,7 +602,7 @@ final class SettingsViewController: UIViewController {
         ]))
 
         stack.addArrangedSubview(sectionTitle("连接设置"))
-        let (row1, hf) = fieldRow("ESP32 中继地址", value: host)
+        let (row1, hf) = fieldRow("相机/图传地址（手机连相机热点后的网关）", value: host)
         let (row2, pf) = fieldRow("遥测 UDP 端口", value: "\(telemetryPort)", keyboard: .numberPad)
         hostField = hf
         portField = pf
@@ -613,7 +613,7 @@ final class SettingsViewController: UIViewController {
             SoundFX.shared.confirm()
             let h = (self.hostField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let p = (self.portField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let newHost = h.isEmpty ? "192.168.4.1" : h
+            let newHost = h.isEmpty ? "192.168.1.1" : h
             let newPort = UInt16(p.isEmpty ? "14550" : p) ?? 14550
             self.host = newHost
             self.telemetryPort = newPort
