@@ -37,6 +37,11 @@ struct Telemetry: Equatable {
     var params: [String: Float] = [:]
     /// 固件发来的 STATUSTEXT（F1Link 用 "CAM: 直播中" 这类文本报状态）
     var firmwareText: String?
+    /// 空中链路：机上 ESP32 ↔ 地面 ESP32 的 WiFi 信号（NAMED_VALUE_FLOAT "wl_rssi"，单位 dBm，负数）
+    /// 这一跳手机测不到，只能由地面板自己量了再报上来
+    var linkRssi: Int?
+    /// 空中链路丢包率（NAMED_VALUE_FLOAT "wl_loss"，0~100）
+    var linkLoss: Double?
 
     static let empty = Telemetry()
 }

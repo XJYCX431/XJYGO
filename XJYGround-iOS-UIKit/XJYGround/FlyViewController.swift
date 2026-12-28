@@ -37,6 +37,9 @@ final class FlyViewController: UIViewController {
     private let gpsLabel = makeLabel("--", size: 11, weight: .semibold, mono: true)
     private let rcIcon = UIImageView()
     private let rcLabel = makeLabel("--", size: 11, weight: .semibold, mono: true)
+    /// 蓝牙模式下的两条链路：手机↔地面板（BLE）、机上↔地面（WiFi 那一跳）
+    private let linkLabel = makeLabel("", size: 10, weight: .semibold,
+                                      color: UIColor.white.withAlphaComponent(0.85), mono: true)
 
     private let ball = AttitudeBallUIView(frame: .zero)
     private let vsLabel = makeLabel("--", size: 11, weight: .semibold, color: UIColor.white.withAlphaComponent(0.8), mono: true)
@@ -160,7 +163,15 @@ final class FlyViewController: UIViewController {
             topBar.addSubview(l)
         }
 
-        hudViews.append(contentsOf: [topBar, modeLabel, statusLabel, battIcon, battLabel, gpsIcon, gpsLabel, rcIcon, rcLabel])
+        linkLabel.isHidden = true
+        // 压在画面上，加个描边影，白字才看得清
+        linkLabel.layer.shadowColor = UIColor.black.cgColor
+        linkLabel.layer.shadowOpacity = 0.9
+        linkLabel.layer.shadowRadius = 1.5
+        linkLabel.layer.shadowOffset = CGSize(width: 0, height: 1)
+        view.addSubview(linkLabel)
+
+        hudViews.append(contentsOf: [topBar, modeLabel, statusLabel, battIcon, battLabel, gpsIcon, gpsLabel, rcIcon, rcLabel, linkLabel])
     }
 
     private func setupLeftRail() {
@@ -254,6 +265,10 @@ final class FlyViewController: UIViewController {
         let statusRight = x
         statusLabel.frame = CGRect(x: modeLabel.frame.maxX + 6, y: 0,
                                    width: max(0, statusRight - modeLabel.frame.maxX - 10), height: barH)
+
+        // 链路行（只在蓝牙模式下显示，压着画面走，不占布局）
+        linkLabel.frame = CGRect(x: topBar.frame.minX + 4, y: topBar.frame.maxY + 2,
+                                 width: w - 24, height: 14)
 
         if landscape {
             layoutLandscape(w: w, h: h, safeBottom: safeBottom)
@@ -496,6 +511,11 @@ final class FlyViewController: UIViewController {
             }
             .store(in: &bag)
 
+        telemetry.$bleRssi
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateLinkHUD() }
+            .store(in: &bag)
+
         prefs.$soundOn
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in self?.applySoundSetting(on) }
@@ -624,6 +644,33 @@ final class FlyViewController: UIViewController {
         fullMap?.setOverlay(heading: t.heading, home: homeCoord, track: track)
     }
 
+    /// 蓝牙模式下画两条链路强度：蓝牙（手机↔地面板）和空链（机上↔地面 WiFi）。
+    /// 空链手机测不到，靠固件用 NAMED_VALUE_FLOAT("wl_rssi") 上报；没上报就显示「--」，不编数字。
+    private func updateLinkHUD() {
+        let bleMode = Prefs.shared.telemetryMode == 2
+        linkLabel.isHidden = !bleMode
+        guard bleMode else { return }
+        let bt = telemetry.bleRssi
+        let air = telemetry.telemetry.linkRssi
+        var text = bt == nil ? "蓝牙 ---- --" : "蓝牙 \(bars(bt!)) \(bt!)dBm"
+        text += air == nil ? "    空链 ---- --" : "    空链 \(bars(air!)) \(air!)dBm"
+        if let loss = telemetry.telemetry.linkLoss {
+            text += String(format: "  丢 %.0f%%", loss)
+        }
+        linkLabel.text = text
+    }
+
+    /// dBm → 五格条（数值自负，越接近 0 越好）
+    private func bars(_ dbm: Int) -> String {
+        let n: Int
+        if dbm >= -55 { n = 5 }
+        else if dbm >= -65 { n = 4 }
+        else if dbm >= -75 { n = 3 }
+        else if dbm >= -85 { n = 2 }
+        else { n = 1 }
+        return String(repeating: "▮", count: n) + String(repeating: "▯", count: 5 - n)
+    }
+
     private func updateStatusLine() {
         let telOK = telemetry.lastUpdate != nil && Date().timeIntervalSince(telemetry.lastUpdate!) < 5
         let vidOK = video.frame != nil || goproView.isStreaming || relayView.isStreaming
@@ -643,6 +690,7 @@ final class FlyViewController: UIViewController {
         }
         statusLabel.text = parts.joined(separator: "  ·  ")
         statusLabel.textColor = (telOK || vidOK) ? UIColor.white.withAlphaComponent(0.8) : UIColor.white.withAlphaComponent(0.45)
+        updateLinkHUD()
     }
 
     private func applyFrame(_ img: UIImage?) {

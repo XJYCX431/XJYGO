@@ -32,6 +32,7 @@ struct MavlinkParser {
     private static let MSG_RC_CHANNELS: UInt32 = 65
     private static let MSG_BATTERY_STATUS: UInt32 = 147
     private static let MSG_STATUSTEXT: UInt32 = 253
+    private static let MSG_NAMED_VALUE_FLOAT: UInt32 = 251
 
     private var buffer: [UInt8] = []
     private var state = Telemetry.empty
@@ -128,6 +129,7 @@ struct MavlinkParser {
         case MavlinkParser.MSG_RC_CHANNELS: return applyRcChannels(payload)
         case MavlinkParser.MSG_BATTERY_STATUS: return applyBatteryStatus(payload)
         case MavlinkParser.MSG_STATUSTEXT: return applyStatusText(payload)
+        case MavlinkParser.MSG_NAMED_VALUE_FLOAT: return applyNamedValue(payload)
         default: return false
         }
     }
@@ -260,6 +262,7 @@ struct MavlinkParser {
         case MSG_RC_CHANNELS: return 42
         case MSG_BATTERY_STATUS: return 36
         case MSG_STATUSTEXT: return 51
+        case MSG_NAMED_VALUE_FLOAT: return 14
         default: return 0
         }
     }
@@ -273,6 +276,29 @@ struct MavlinkParser {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !text.isEmpty else { return false }
         state.firmwareText = text
+        return true
+    }
+
+    /// NAMED_VALUE_FLOAT (251)：自定义浮点量。本项目用它上报「空中那一跳」的链路质量：
+    ///   name="wl_rssi" value=-62.0  → 地面板连机上热点时的 RSSI（dBm）
+    ///   name="wl_loss" value=3.5    → 该跳丢包率（%）
+    /// 手机侧自己那段蓝牙不用固件报，iOS 能直接 readRSSI()。
+    private mutating func applyNamedValue(_ p: [UInt8]) -> Bool {
+        guard p.count >= 14 else { return false }
+        let value = leF32(p, 0)
+        var end = 4
+        while end < 14 && p[end] != 0 { end += 1 }
+        let name = String(bytes: p[4..<end], encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        guard !name.isEmpty else { return false }
+        if name.contains("rssi") {
+            state.linkRssi = Int(value.rounded())
+        } else if name.contains("loss") {
+            state.linkLoss = Double(value)
+        } else {
+            return false
+        }
         return true
     }
 

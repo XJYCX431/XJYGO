@@ -41,6 +41,11 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
   兼容 MAVLink v2 的 payload 尾部零截断（按消息标准长度补零，否则 yawspeed=0 的 ATTITUDE 会被整条丢掉）
   每秒主动发一次地面站心跳（sysid 255 / compid 190）：既是标准 MAVLink 行为，也让 F1Link 固件「学到手机 IP」
   可下发 NAV_RETURN_TO_LAUNCH / NAV_TAKEOFF / PARAM_REQUEST_READ / PARAM_SET
+  已解析 NAMED_VALUE_FLOAT(251)：固件用 `wl_rssi` / `wl_loss` 上报「机上↔地面」那一跳的链路质量
+- 双链路信号显示（蓝牙模式）：顶栏下方一行 `蓝牙 ▮▮▮▯▯ -62dBm  空链 ▮▮▮▮▯ -55dBm`
+  - 蓝牙那一段是 iOS 自己 `readRSSI()` 读的，不需要固件配合
+  - 空中那一段手机测不到，只能由地面板测了用 MAVLink 报上来；没报就显示 `--`，不编数字
+  - 图传（相机 WiFi）那一段 iOS 拿不到 WiFi RSSI，用图传 fps / 码率 / 断流当健康度
 - 界面：顶栏（模式 / 电量 / GPS / 遥控信号）、姿态球、高度与速度刻度带、Bing 小地图 + 航迹、
   右列按钮（设置 / 全屏地图 / 拍照 / 录像 / 切镜头 / 返航）、底部滑动起飞；横竖屏两套布局
 - 地图：Bing 瓦片，双指缩放 / 双击放大 / ±与复位按钮，用户手动缩放后不再被遥测回调改回

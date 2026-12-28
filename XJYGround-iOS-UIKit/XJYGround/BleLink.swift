@@ -23,6 +23,10 @@ final class BleLink: NSObject {
     var onBytes: ((Data) -> Void)?
     /// 给 HUD / 设置页看的文字状态
     var onStatus: ((String) -> Void)?
+    /// 蓝牙链路信号强度（dBm，负数越小越差），每 2 秒读一次
+    var onRssi: ((Int) -> Void)?
+
+    private var rssiTimer: Timer?
 
     private var central: CBCentralManager?
     private var target: CBPeripheral?
@@ -54,6 +58,8 @@ final class BleLink: NSObject {
     }
 
     func stop() {
+        rssiTimer?.invalidate()
+        rssiTimer = nil
         heartbeat?.invalidate()
         heartbeat = nil
         rescan?.invalidate()
@@ -138,6 +144,17 @@ final class BleLink: NSObject {
         return false
     }
 
+    /// 蓝牙这一段是「地面板 ↔ 手机」，信号强度由 iOS 直接读，不需要固件配合
+    private func startRssiPolling() {
+        rssiTimer?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if let p = self.target, p.state == .connected { p.readRSSI() }
+        }
+        t.tolerance = 0.5
+        rssiTimer = t
+    }
+
     private func startHeartbeat() {
         heartbeat?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -193,6 +210,8 @@ extension BleLink: CBCentralManagerDelegate {
         let why = error?.localizedDescription ?? "板子或系统断开"
         heartbeat?.invalidate()
         heartbeat = nil
+        rssiTimer?.invalidate()
+        rssiTimer = nil
         txChar = nil
         rxChar = nil
         target = nil
@@ -242,6 +261,12 @@ extension BleLink: CBPeripheralDelegate {
         }
         say("蓝牙：通道就绪 · \(peripheral.name ?? "板子")")
         startHeartbeat()
+        startRssiPolling()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        if error != nil { return }
+        onRssi?(RSSI.intValue)
     }
 
     func peripheral(_ peripheral: CBPeripheral,

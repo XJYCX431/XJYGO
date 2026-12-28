@@ -16,6 +16,8 @@ final class TelemetryReceiver: ObservableObject {
     @Published var rxDatagrams = 0
     @Published var rxFrames = 0
     @Published var lastMsgName = "-"
+    /// 蓝牙这一跳的信号强度（dBm），iOS 自己 readRSSI 读的，不依赖固件
+    @Published var bleRssi: Int?
 
     private let queue = DispatchQueue(label: "xjy.telemetry", qos: .utility)
     private var source: DispatchSourceRead?
@@ -155,6 +157,10 @@ final class TelemetryReceiver: ObservableObject {
             guard let self = self else { return }
             self.statusText = text
             self.running = (link?.isConnected ?? false)
+        }
+        link.onRssi = { [weak self] dbm in
+            guard let self = self else { return }
+            if self.bleRssi != dbm { self.bleRssi = dbm }
         }
         link.onBytes = { [weak self] data in
             guard let self = self else { return }

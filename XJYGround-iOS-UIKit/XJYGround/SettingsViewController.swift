@@ -366,9 +366,11 @@ final class SettingsViewController: UIViewController {
             liveProgress["chb\(i)"] = bar
             rows.append(s)
         }
-        rows.append(infoRow("rssi", "信号强度"))
+        rows.append(infoRow("rssi", "信号强度（RC_CHANNELS）"))
+        rows.append(infoRow("bt", "蓝牙链路（手机 ↔ 地面板）"))
+        rows.append(infoRow("air", "空中链路（机上 ↔ 地面）"))
         stack.addArrangedSubview(card(rows))
-        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)。飞控/中继未转发该消息时显示「--」。"))
+        stack.addArrangedSubview(hint("通道值来自 MAVLink RC_CHANNELS (65)。飞控/中继未转发该消息时显示「--」。蓝牙链路由 iOS 自己 readRSSI 读取；空中链路靠固件用 NAMED_VALUE_FLOAT(251) 上报 \"wl_rssi\" / \"wl_loss\"，没上报就显示「--」。"))
     }
 
     // MARK: - 页 3：图传
@@ -711,6 +713,13 @@ final class SettingsViewController: UIViewController {
         set("temp", t.tempC == nil ? "--" : String(format: "%.1f℃", t.tempC!))
         set("cambat", fyd.batteryFromCamera == nil ? "--" : "\(fyd.batteryFromCamera!)%")
         set("rssi", t.rcRssi == nil ? "--" : "\(t.rcRssi!)%")
+        set("bt", telemetry.bleRssi == nil ? "--" : "\(telemetry.bleRssi!) dBm")
+        if let air = t.linkRssi {
+            let loss = t.linkLoss == nil ? "" : String(format: " / 丢 %.0f%%", t.linkLoss!)
+            set("air", "\(air) dBm" + loss)
+        } else {
+            set("air", "--")
+        }
 
         if let raw = t.rcRaw, raw.count >= 8 {
             for i in 0..<8 {
