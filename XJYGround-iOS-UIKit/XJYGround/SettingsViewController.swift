@@ -454,7 +454,7 @@ final class SettingsViewController: UIViewController {
         let openPerm = actionButton("打开系统设置（蓝牙 / 扫描周边设备权限）", color: Theme.yellow) {
             SoundFX.shared.click()
             if let url = URL(string: UIApplication.openSettingsURLString) {
-                UIApplication.shared.open(url, options: [:], completion: nil)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
             }
         }
         stack.addArrangedSubview(card([
