@@ -49,15 +49,6 @@ final class TelemetryReceiver: ObservableObject {
         }
     }
 
-    /// 设置页「重新扫描蓝牙」用：清掉旧连接重新来一遍
-    func restartBLE() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            self.ble?.stop()
-            self.startBLELocked()
-        }
-    }
-
     /// 往 ESP32 写一帧 MAVLink（地面站心跳 / 参数读写指令），固件 `ENABLE_FC_WRITE=1` 时转给飞控
     func send(_ frame: Data) {
         DispatchQueue.main.async { [weak self] in

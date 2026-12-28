@@ -450,10 +450,6 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(sectionTitle("蓝牙遥测"))
         let bleStatus = makeLabel("蓝牙：未启动", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.7))
         bleStatusLabel = bleStatus
-        let rescan = actionButton("重新扫描蓝牙") {
-            SoundFX.shared.click()
-            TelemetryReceiver.shared.restartBLE()
-        }
         // 第一次启动会弹系统「蓝牙 / 扫描周边设备」权限框；如果之前点了拒绝，这里一键去系统设置打开
         let openPerm = actionButton("打开系统设置（蓝牙 / 扫描周边设备权限）", color: Theme.yellow) {
             SoundFX.shared.click()
@@ -463,10 +459,9 @@ final class SettingsViewController: UIViewController {
         }
         stack.addArrangedSubview(card([
             makeLabel("遥测固定走蓝牙 BLE（连 ESP32-FC-TELEM，固件 ESP32_MAVLink_BLE.ino）", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            makeLabel("首次启动会请求蓝牙权限（用于扫描周边 BLE 设备并连接 ESP32-FC-TELEM）。同一条蓝牙连接同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测；手机 WiFi 只用来连图传。没有 UDP / TCP / 中继选项。",
+            makeLabel("首次启动会请求蓝牙权限，之后 App 自动连接 ESP32-FC-TELEM，不需要手动扫描设备。同一条蓝牙连接同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测；手机 WiFi 只用来连图传。没有 UDP / TCP / 中继选项。",
                       size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
             bleStatus,
-            rescan,
             openPerm,
         ]))
 
