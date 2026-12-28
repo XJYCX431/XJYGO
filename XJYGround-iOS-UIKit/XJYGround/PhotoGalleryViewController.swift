@@ -78,10 +78,9 @@ final class PhotoGalleryViewController: UIViewController {
 
     // MARK: - 相册权限 + 拉取
 
+    /// iOS 13 SDK 的 PHAuthorizationStatus 没有 .limited（iOS 14 才加），这里只认 .authorized
     private func isAllowed(_ s: PHAuthorizationStatus) -> Bool {
-        if s == .authorized { return true }
-        if #available(iOS 14, *), s == .limited { return true }   // iOS 14+「仅选中的照片」也能列出来
-        return false
+        return s == .authorized
     }
 
     private func checkAuth() {
@@ -178,7 +177,7 @@ private final class PhotoThumbCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = UIColor.white.withAlphaComponent(0.06)
-        imageView.contentMode = .aspectFill
+        imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
         contentView.addSubview(imageView)
     }
@@ -198,7 +197,7 @@ private final class PhotoPreviewViewController: UIViewController {
     private var image: UIImage?
     private let imageView = UIImageView()
     private let closeButton = GlassButton(iconName: nil, title: "关闭", size: 34)
-    private let loading = UIActivityIndicatorView(style: .white)
+    private let loading = UIActivityIndicatorView(style: .medium)
 
     init(asset: PHAsset, preloaded: UIImage?) {
         self.asset = asset
