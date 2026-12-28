@@ -148,3 +148,34 @@ HN 模式 13 字节：
   （PASV 被动模式，NLST 列名，RETR 下载到内存预览）。
 - **没有找到变焦相关指令**：APK 里只有分辨率/镜头切换，所以界面上的 `1X/2X/4X` 做成软件中心裁切
   （`FlyViewController.zoomed(_:zoom:)`），不影响相机端。
+
+## 8. 握手时序（按 HNTCP.java / HnDevice.java 逐行核对）
+
+APK 里 HN 的 TCP 5252 由两个类配合：`HnDevice` 负责“什么时候发哪条”，`HNTCP` 负责“怎么发、收到怎么判”。
+
+### 8.1 写队列：每条命令之间 50ms
+
+- 所有指令都进 `HNTCP.sendBufQueue`，由 `writeThread` 一条一条 `write()`，每写一条 `Thread.sleep(50L)`；
+  队列空时线程 `wait()`，来新命令再唤醒。
+- 也就是说 **2 / TIME / 7 / 13 / 16 / 23 是分 6 个 TCP 写、间隔 50ms 发出去的**，不是一次性连发。
+- 读回来：`read(byte[100])`，若首字节不是 `20`(0x14) 也不是 `10`(0x0A)，先按每 4 字节切一遍当事件解析，再整包解析一次。
+
+### 8.2 建链时间线（相对 TCP connect）
+
+| 时刻 | 动作 | 出处 |
+|---|---|---|
+| 0 | `createHNTCPSusscced(0)` → `send(8)=01 01 02 10`、`send(10)=02 01 03 20` | LauncherActivity / MainActivity 回调 |
+| 每 1s（从 socket 存在起） | `send(14)=0E 01 AF E0` 心跳 | `HnDevice.runnableTCPHeartbeat` |
+| +0.5s | `send(2)=09 01 C0 90`、`send(3)=TIME yyyy-MM-dd HH:mm:ss`（现拼）、`send(7)=05 01 C0 50`、`send(13)=0F 01 AF F0`、`send(16)=0D 01 D0 D0`、`send(23)=1B 01 C0 B1` | `HnDevice.sendFirstConnet()` 第一段 |
+| +2.0s | 第 1 次握手 `send(18)` = `14 01 C0 41 + Cipher.Encrypt(rand[10])`（rand = `nextInt(255)` 即 0…254） | `sendFirstConnet()` 第二段 |
+| +5.0s | 第 2 次握手（`jiaoYanTime` 3→2，先 `send(18)`，再 `postDelayed 5000`） | `HNTCP.jiaoYanRunnable` |
+| +10.0s | 第 3 次握手（`jiaoYanTime` 2→1） | 同上 |
+| +15.0s | `jiaoYanTime` 1→0 → `System.exit(0)`：进程结束、socket 断开，用户重开 App 重新走整条流程 | 同上 |
+
+### 8.3 握手成功 / 失败的判定与后续
+
+- 设备回显 14 字节 `14 01 C0 41 + rand 明文`，与 `rand_num_jiaoyan`（`[14,1,192,65] + rand 明文`）逐字节相等才算成功：
+  `jiaoyanflag = true`，并回调 `createHNTCPSusscced(0)` —— 上层收到后**会再发一次 8、10**（`MainActivity.HNListener`、`LauncherActivity.HNListener` 都是这个实现）。
+- 心跳回包 `0E 01 AF E0`（`[14,1,0xAF,0xE0]`）会把 `tcpReConnectFlag` 清 0；`HnDevice.runnableTcpReConnect` 每 1s 把它 +1（`isMjpeg>0` 时），
+  **累计 ≥15（即 15 秒没收到心跳回包）就关 socket、重建 UDP、重新 `HNTCP.start()` + `sendFirstConnet()`** —— 整套从头再来。
+- 因此 APK 的“稳”来自三件事：① 指令 50ms 一条分开发；② 握手只在 2s/5s/10s 试 3 次，15s 不成就整条连接重来，不死磕同一条 socket；③ 心跳回包超时 15s 也会整条重连。

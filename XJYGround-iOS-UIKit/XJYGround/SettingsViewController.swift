@@ -12,8 +12,6 @@ final class ClosureTarget: NSObject {
 /// 每一项都绑定真实遥测或真实指令，没有数据时显示「--」
 final class SettingsViewController: UIViewController {
 
-    private var goproField: UITextField?
-    private var relayPortField: UITextField?
     var host: String = "192.168.1.1"
     var telemetryPort: UInt16 = 14550
     var onApply: ((String, UInt16) -> Void)?
@@ -498,76 +496,6 @@ final class SettingsViewController: UIViewController {
             SoundFX.shared.click()
         })
 
-        stack.addArrangedSubview(sectionTitle("图传来源"))
-        let srcSeg = UISegmentedControl(items: ["自研 FYD", "GoPro 直连", "ESP32 中继"])
-        let srcIdx = Prefs.shared.videoSource
-        srcSeg.selectedSegmentIndex = (srcIdx >= 0 && srcIdx <= 2) ? srcIdx : 0
-        srcSeg.selectedSegmentTintColor = Theme.green
-        srcSeg.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let srcTarget = ClosureTarget { sender in
-            if let s = sender as? UISegmentedControl {
-                SoundFX.shared.click()
-                Prefs.shared.videoSource = s.selectedSegmentIndex
-            }
-        }
-        targets.append(srcTarget)
-        srcSeg.addTarget(srcTarget, action: #selector(ClosureTarget.fire(_:)), for: .valueChanged)
-        stack.addArrangedSubview(card([
-            makeLabel("图传来源", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            srcSeg,
-            makeLabel("自研 FYD：手机连相机热点，UDP 5555/2224。GoPro 直连：手机连相机热点，拉 8080 的 m3u8。ESP32 中继：手机连 F1-GS 热点，收固件转发的 MPEG-TS（UDP 5600）。切换后点「应用并连接」生效。",
-                      size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
-        ]))
-
-        let (grow, gf) = fieldRow("GoPro 直播地址", value: Prefs.shared.goproURL, keyboard: .URL)
-        goproField = gf
-        let (rrow, rpf) = fieldRow("中继图传 UDP 端口", value: "\(Prefs.shared.relayPort)", keyboard: .numberPad)
-        relayPortField = rpf
-        stack.addArrangedSubview(card([
-            grow,
-            rrow,
-            makeLabel("中继端口要和 F1Link.ino 里的 VIDEO_UDP_PORT 一致（默认 5600）；固件开了 USE_MUX 就把端口填 5601，但那种模式本 App 暂不解复用。",
-                      size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
-        ]))
-
-        let engSeg = UISegmentedControl(items: ["自解 H.264", "网页内核"])
-        engSeg.selectedSegmentIndex = Prefs.shared.goproEngine == 1 ? 1 : 0
-        engSeg.selectedSegmentTintColor = Theme.green
-        engSeg.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let engTarget = ClosureTarget { sender in
-            if let seg = sender as? UISegmentedControl {
-                SoundFX.shared.click()
-                Prefs.shared.goproEngine = seg.selectedSegmentIndex
-            }
-        }
-        targets.append(engTarget)
-        engSeg.addTarget(engTarget, action: #selector(ClosureTarget.fire(_:)), for: .valueChanged)
-        stack.addArrangedSubview(card([
-            makeLabel("GoPro 播放内核", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            engSeg,
-            makeLabel("自解 H.264：只取视频轨自己硬解，HUD 能叠。网页内核：WKWebView 播 m3u8，等同 Safari，画面出不来时当备胎。",
-                      size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
-        ]))
-
-        let fillSeg = UISegmentedControl(items: ["等比留黑边", "铺满裁边"])
-        fillSeg.selectedSegmentIndex = Prefs.shared.goproFill ? 1 : 0
-        fillSeg.selectedSegmentTintColor = Theme.green
-        fillSeg.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let fillTarget = ClosureTarget { sender in
-            if let seg = sender as? UISegmentedControl {
-                SoundFX.shared.click()
-                Prefs.shared.goproFill = (seg.selectedSegmentIndex == 1)
-            }
-        }
-        targets.append(fillTarget)
-        fillSeg.addTarget(fillTarget, action: #selector(ClosureTarget.fire(_:)), for: .valueChanged)
-        stack.addArrangedSubview(card([
-            makeLabel("GoPro 画面填充", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            fillSeg,
-            makeLabel("相机推 320x240（4:3），16:9 手机上等比会上下留黑边；想满屏切铺满。改完退出飞行页重进生效。",
-                      size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
-        ]))
-
         stack.addArrangedSubview(sectionTitle("遥测链路"))
         let trSeg = UISegmentedControl(items: ["UDP 监听", "TCP 连接", "蓝牙 BLE"])
         let modeIdx = min(max(Prefs.shared.telemetryMode, 0), 2)
@@ -617,13 +545,6 @@ final class SettingsViewController: UIViewController {
             let newPort = UInt16(p.isEmpty ? "14550" : p) ?? 14550
             self.host = newHost
             self.telemetryPort = newPort
-            if let g = self.goproField?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !g.isEmpty {
-                Prefs.shared.goproURL = g
-            }
-            if let rp = self.relayPortField?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-               let v = Int(rp), v > 0, v < 65536 {
-                Prefs.shared.relayPort = v
-            }
             self.onApply?(newHost, newPort)
             self.dismiss(animated: true, completion: nil)
         }
@@ -634,7 +555,7 @@ final class SettingsViewController: UIViewController {
         }
         stack.addArrangedSubview(card([apply, off]))
 
-        stack.addArrangedSubview(hint("F1Link 固件接法：手机连它开的热点 F1-GS（密码 f1ground），ESP32 自己用 STA 连相机热点。遥测收 UDP 14550（MAVLink v1），图传收 MPEG-TS UDP 5600（可在上面改）。地站侧会每秒发一次 MAVLink 心跳，固件靠它学手机 IP；没收到之前固件只会往 192.168.4.255 广播。自研 FYD 那套端口（图传 5555/2224、控制 5252/2222）只在「自研 FYD」模式下用。小地图瓦片来自 Bing，首次加载需联网。"))
+        stack.addArrangedSubview(hint("图传固定走自研 FYD：手机 WiFi 连相机热点（默认 192.168.1.1），App 收图传 UDP 5555（HN）/ 2224（杰理），并用 TCP 5252 握手（8/10 → 0.5s 初始化 → 2s/5s/10s 三次握手，15s 没握上自动重连）、每秒心跳 14；拍照/录像/图库/变焦全部是 FYD 真实指令。遥测默认走蓝牙 BLE，手机 WiFi 专心留给图传。小地图瓦片来自 Bing，首次加载需联网。"))
     }
 
     // MARK: - 实时刷新

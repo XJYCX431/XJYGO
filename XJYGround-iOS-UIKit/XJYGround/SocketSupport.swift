@@ -166,6 +166,8 @@ final class TCPClient {
         }
         SocketSupport.setNonBlocking(s)
         SocketSupport.setIntOption(s, level: SOL_SOCKET, name: SO_NOSIGPIPE, value: 1)
+        // 关掉 Nagle：小包立刻发出去，别被攒成一个段（握手/心跳都是一条条短指令）
+        SocketSupport.setIntOption(s, level: IPPROTO_TCP, name: TCP_NODELAY, value: 1)
 
         let rc = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in

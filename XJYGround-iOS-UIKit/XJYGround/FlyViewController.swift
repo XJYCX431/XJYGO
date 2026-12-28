@@ -27,15 +27,7 @@ final class FlyViewController: UIViewController {
     // MARK: - 视频层
     private let fullMap = BingMapUIView(frame: .zero)
     private let videoView = UIImageView()
-    /// GoPro HERO3 WiFi 图传（HLS：http://10.5.5.9:8080/live/amba.m3u8，自解 H.264 或网页内核）
-    private let goproView = GoProVideoView(frame: .zero)
-    /// ESP32 中继图传（F1Link 固件，MPEG-TS over UDP）
-    private let relayView = F1LinkVideoView(frame: .zero)
     private let videoBorder = UIView()
-    /// 图传来源：0 = 自研 FYD，1 = GoPro HERO3 直连，2 = ESP32 中继（同 Prefs.videoSource）
-    private var videoSource = 0
-    /// GoPro 是否已收到「已出画面」状态（顶栏图传信号用）
-    private var goproReady = false
     private let placeholderLabel = makeLabel("等待图传画面…\n手机 WiFi 连相机热点 · 遥测走蓝牙",
                                             size: 13, color: UIColor.white.withAlphaComponent(0.45))
 
@@ -111,7 +103,8 @@ final class FlyViewController: UIViewController {
 
     @objc private func onForeground() {
         telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
-        applyVideoSource()
+        video.start()
+        fyd.start(host: fydHost)
     }
 
     deinit { flightTimer?.invalidate() }
@@ -129,15 +122,6 @@ final class FlyViewController: UIViewController {
         videoView.backgroundColor = .black
         videoView.isUserInteractionEnabled = true
         view.addSubview(videoView)
-
-        goproView.isHidden = true
-        goproView.backgroundColor = .black
-        goproView.clipsToBounds = true
-        view.addSubview(goproView)
-
-        relayView.isHidden = true
-        relayView.clipsToBounds = true
-        view.addSubview(relayView)
 
         videoBorder.layer.borderColor = UIColor.white.cgColor
         videoBorder.layer.borderWidth = 1.5
@@ -392,9 +376,6 @@ final class FlyViewController: UIViewController {
             videoBorder.isHidden = true
             mapCollapseBtn.isHidden = true
         }
-        // GoPro / 中继图层跟图传区域同尺寸（放大成小窗时一起缩）
-        goproView.frame = videoView.frame
-        relayView.frame = videoView.frame
     }
 
     private func layoutBottom(w: CGFloat, h: CGFloat, safeBottom: CGFloat) {
@@ -450,22 +431,18 @@ final class FlyViewController: UIViewController {
 
     private func applyHudVisibility() {
         let showMini = !mapExpanded && !hudHidden
-        let fydActive = (videoSource == 0)
         miniMap.isHidden = !(showMini && miniMode == 0)
         ball.isHidden = !(showMini && miniMode == 1)
         miniToggleBtn.isHidden = !showMini
         hLabel.isHidden = !showMini
         dLabel.isHidden = !showMini
-        // 画面层三选一（互斥）；GoPro / 中继没有 FYD 的拍照、录像、图库、变焦私有指令 → 直接藏掉，不做假控件
-        videoView.isHidden = !fydActive
-        goproView.isHidden = (videoSource != 1)
-        relayView.isHidden = (videoSource != 2)
+        // 图传只做自研 FYD：拍照/录像/快门/图库/变焦 都是 FYD 的真实指令
         for v in [modeSwitchBtn, shutterBtn, galleryBtn, zoomBtn] {
-            v.isHidden = mapExpanded || hudHidden || !fydActive
+            v.isHidden = mapExpanded || hudHidden
         }
         fullMap.isHidden = !mapExpanded
         topBar.isHidden = hudHidden
-        placeholderLabel.isHidden = !fydActive || (latestFrame != nil) || mapExpanded
+        placeholderLabel.isHidden = (latestFrame != nil) || mapExpanded
     }
 
     // MARK: - 连接
@@ -473,50 +450,9 @@ final class FlyViewController: UIViewController {
     private func startConnections() {
         fydHost = prefs.fydHost
         telemetry.start(host: fydHost, port: telemetryPort, transport: FlyViewController.currentTransport())
-        applyVideoSource()
-    }
-
-    /// 图传来源三选一（设置 → 图传 → 图传来源，切完点「应用并连接」生效）：
-    ///   0 = 自研 FYD：手机连相机热点，UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳
-    ///   1 = GoPro HERO3 直连：手机连 GoPro 的 WiFi（10.5.5.x），拉 8080 的 amba.m3u8
-    ///   2 = ESP32 中继：手机连 F1-GS 热点，收 F1Link 固件转发的 MPEG-TS（UDP 5600）
-    /// 遥测始终走 BLE，跟图传用哪条 WiFi 无关。
-    private func applyVideoSource() {
-        videoSource = prefs.videoSource
-        goproReady = false
-
-        if videoSource == 0 {
-            goproView.stop()
-            relayView.stop()
-            video.start()
-            fyd.start(host: fydHost)
-        } else {
-            video.stop()
-            fyd.stop()
-            if videoSource == 1 {
-                relayView.stop()
-                goproView.onStatus = { [weak self] text in
-                    DispatchQueue.main.async {
-                        guard let self = self else { return }
-                        if text.contains("已出画面") { self.goproReady = true }
-                        self.flashToast("GoPro：\(text)")
-                        self.updateSignals()
-                    }
-                }
-                goproView.start(urlString: prefs.goproURL)
-            } else {
-                goproView.stop()
-                relayView.onStatus = { [weak self] text in
-                    DispatchQueue.main.async {
-                        guard let self = self else { return }
-                        self.flashToast("中继：\(text)")
-                        self.updateSignals()
-                    }
-                }
-                let p = prefs.relayPort
-                relayView.start(port: UInt16(p > 0 && p < 65536 ? p : 5600))
-            }
-        }
+        // 图传只保留自研 FYD：UDP 5555/2224 收帧 + TCP 5252/2222 握手心跳
+        video.start()
+        fyd.start(host: fydHost)
         updateSignals()
         view.setNeedsLayout()
     }
@@ -536,8 +472,6 @@ final class FlyViewController: UIViewController {
         telemetry.stop()
         video.stop()
         fyd.stop()
-        goproView.stop()
-        relayView.stop()
         homeCoord = nil
         track.removeAll()
         lastTrack = nil
@@ -550,8 +484,6 @@ final class FlyViewController: UIViewController {
         telemetry.stop()
         video.stop()
         fyd.stop()
-        goproView.stop()
-        relayView.stop()
         SoundFX.shared.disconnect()
         flashToast("已断开连接")
     }
@@ -725,19 +657,13 @@ final class FlyViewController: UIViewController {
 
     /// 顶栏两个信号：图传（按 fps 判健康度）+ 飞机（空中链路 RSSI，没上报就退回蓝牙 RSSI）
     private func updateSignals() {
-        // 图传：FYD 按 fps 分 0–5 级；GoPro 出了画面算 4 级；中继在收包算 3 级
+        // 图传（自研 FYD）：按 fps 分 0–5 级
         var vLevel = 0
-        if videoSource == 0 {
-            if video.fps >= 15 { vLevel = 5 }
-            else if video.fps >= 10 { vLevel = 4 }
-            else if video.fps >= 5 { vLevel = 3 }
-            else if video.fps > 0 { vLevel = 2 }
-            else if video.frame != nil { vLevel = 1 }
-        } else if videoSource == 1 {
-            vLevel = goproReady ? 4 : (goproView.isStreaming ? 1 : 0)
-        } else {
-            vLevel = relayView.isStreaming ? 3 : 0
-        }
+        if video.fps >= 15 { vLevel = 5 }
+        else if video.fps >= 10 { vLevel = 4 }
+        else if video.fps >= 5 { vLevel = 3 }
+        else if video.fps > 0 { vLevel = 2 }
+        else if video.frame != nil { vLevel = 1 }
         sigVideoIcon.image = AssetLoader.templateImage("fmd_osd_signal_level_\(vLevel)")
         sigVideoIcon.tintColor = vLevel >= 3 ? .white : (vLevel >= 1 ? Theme.yellow : Theme.red)
 
@@ -760,7 +686,6 @@ final class FlyViewController: UIViewController {
 
     private func applyFrame(_ img: UIImage?) {
         latestFrame = img
-        guard videoSource == 0 else { return }
         if let i = img {
             videoView.image = zoomed(i, zoom: zoomLevels[zoomIdx])
         } else {

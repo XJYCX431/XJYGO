@@ -11,21 +11,19 @@
 > 根因未定位，正在排查。点顶栏「飞机状态」能看到逐项自检（0 包 / 有包无帧 / 有帧无字段）。
 > 归档时请按"未完成"对待，别当成品。
 
-XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传 + GoPro HERO3 HLS 图传）。
+XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 + 自研 FYD 图传）。
+
+> 2026-12-28：工作室研发重心全部转向自研 FYD 图传，**已删除 GoPro HERO3 / ESP32 中继两条图传来源及设置页的「图传来源」选项，只保留自研 FYD（默认且唯一）**。
 
 - 目标环境：Xcode 11.3（iOS 13.3 SDK / Swift 5.1），界面层 UIKit
 - 免签名可在模拟器跑；真机用 Personal Team
 
 ## 功能
 
-- 图传
-  - 自研 FYD 协议：视频 UDP `5555`（HN）/ `2224`（杰理），控制 TCP `5252` / `2222`（握手、拍照、录像、切镜头）
-  - GoPro HERO3 HLS：`http://10.5.5.9:8080/live/amba.m3u8`，两种播放内核
-    - **自解 H.264**：自己拉 m3u8 → 拆 ts → 只取 H.264 视频 PID → AVSampleBufferDisplayLayer 硬解（音频整段丢弃）
-    - **网页内核**：WKWebView 里用 `<video>` 播，等同 Safari
-  - ESP32 中继（对应 `F1Link.ino`）：手机连 ESP32 的 `F1-GS` 热点，收它转发的 MPEG-TS，UDP `5600`（端口可改）
-    - 手机侧只监听 UDP，不拉 m3u8；解封装复用 `TSDemuxer`，直接硬解上屏
-    - 该模式下起飞/返航按钮置灰：F1Link 固件只转发遥测，不解析 MAVLink 指令，不做假控件
+- 图传：**只做自研 FYD 协议**（手机 WiFi 连相机热点 `192.168.1.1`）
+  - 视频：UDP `5555`（HN）/ `2224`（杰理）收分片 JPEG 拼帧
+  - 控制：TCP `5252`（HN 握手/心跳/指令）、`2222`（杰理 CTP 文本指令）
+  - 握手流程逐条照搬 APK（见下文「HN 握手稳定性」）
 - 遥测：MAVLink v1/v2，三条链路任选（设置 → 遥测链路）
   - **UDP 监听** `14550`（指令同端口回发，QGC 标准）
   - **TCP 主动连**（SITL / mavlink-router 常用 `5760`）
@@ -82,19 +80,24 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 | 右栏 图库 | FTP 列相机 SD 卡、点文件下载预览 | `GalleryViewController` + `FTPClient`（`FTPX / 12345678`，端口 21） |
 | 右栏 1X | 数码变焦 1X → 2X → 4X（软件中心裁切，不改相机） | `FlyViewController.zoomed(_:zoom:)` |
 
-### 图传来源三选一（设置 → 图传 → 图传来源，切完点「应用并连接」）
+### HN 握手稳定性（2026-12-28 逐条照搬 APK）
 
-| 来源 | 手机 WiFi 连谁 | 取流方式 | 界面上的变化 |
+对照 `FYD-UAV-V127.apk` 的 `HNTCP.java` + `HnDevice.java`，找到之前 iOS 侧「经常握不上手」的差异并全部改成一样：
+
+| 环节 | APK 的真实做法 | 之前 iOS（问题） | 现在 iOS |
 |---|---|---|---|
-| **自研 FYD**（默认） | 相机热点 `192.168.1.1` | UDP `5555`/`2224` 收帧 + TCP `5252`/`2222` 握手心跳 | 全部按钮可用（拍照/录像切换、快门、图库、1X 变焦） |
-| **GoPro HERO3 直连** | GoPro 的 WiFi（`10.5.5.x`，密码在相机里设） | `http://10.5.5.9:8080/live/amba.m3u8`，内核 0 自解 H.264 / 内核 1 WKWebView（设置 → 图传里切） | 画面层换成 `GoProVideoView`；FYD 私有的拍照/录像/图库/变焦按钮**整组隐藏**（GoPro 没有这些私有指令，不做假控件）；顶栏图传信号：出画面 4 格 |
-| **ESP32 中继** | `F1-GS` 热点 | `F1LinkVideoView` 收 UDP `5600` MPEG-TS | 同上隐藏 FYD 按钮；图传信号：收包 3 格 |
+| 命令发送节奏 | `writeThread` 每次只写一条，写完 `sleep(50ms)` | 0.5s 时把 2/TIME/7/13/16/23 连发成一大串，容易被板子粘成一个 TCP 段解析错位 | 50ms 定时「写泵」，一次只交一条；socket 开 `TCP_NODELAY` |
+| 连上先发 | `createHNTCPSusscced(0)` → `send(8)`、`send(10)` | 同 | 同（进写队列） |
+| 0.5s 初始化 | `2 / TIME / 7 / 13 / 16 / 23` | 同（但连发） | 同，按 50ms 一条发，`TIME` 现取时间 |
+| 握手时机 | 第 1 次：开始后 2s；第 2、3 次：connect 后 5s、10s（`jiaoYanRunnable`，`jiaoYanTime=3`） | 2s 之后每 5s 一次，共 6 次，一直挂在同一条 socket 上 | 2s / 5s / 10s 共 3 次 |
+| 握手失败 | 15s 时 `System.exit(0)` —— 进程死掉，socket 跟着断，重开 App 从连 TCP 重来 | 同一条死连接上反复重试，永远不重连 | 15s 未握上 → 关旧 socket，0.8s 后新建一条 TCP，整套流程从头再来（自动循环，无上限） |
+| 握手成功 | 设备回显 `14 01 C0 41 + rand 明文`；APK 比对通过后回调 `createHNTCPSusscced(0)`，**再发一次 8、10** | 只置状态，没补发 8、10 | 置「已握手」并补发 8、10 |
+| 心跳 | 线程启动就每秒 `send(14)`（socket 在就发） | 1s 后开始，同 | 0.2s 后开始，每秒一次 |
+| 心跳看门狗 | 收到 `0E 01 AF E0` 回包把 `tcpReConnectFlag` 清 0；每 1s +1，≥15 就关 socket 重连 | 无看门狗 | 同：15s 收不到心跳回包就重连 |
+| 随机数 | `new Random().nextInt(255)` → 0…254 | 同 | 同 |
 
-- GoPro 起播/报错文字（如「GoPro 图传已出画面」「m3u8 拉取失败」）会以 toast 弹出来，同时 `GoProVideoView` 画面里也有诊断面板（点一下收起）。
-- GoPro HERO3 的直播流只有画面没有声音、延迟 1–3 秒；手机连 GoPro WiFi 时**遥测照样走 BLE**，不受影响。
-- 遥测默认走 **BLE**（`Prefs.telemetryMode = 2`），手机 WiFi 专心连相机热点。
-- 所有数值没收到时一律显示 `--`，不编数字（不做假控件）。
-- 界面为纯代码 frame 布局，无 Storyboard / AutoLayout 约束；横竖屏都会按 `bounds` 重排。
+握手状态会实时显示在顶栏「飞机状态」面板的「相机 TCP 5252」一行（`已连接，握手中…` / `握手第 n/3 次…` / `已握手` / `握手超时 15s → 重连第 N 次`）。
+设备指示灯：握手成功后闪，常亮就是没握上——对着状态面板看卡在哪一步。
 
 ## FYD 图传协议（逆向自 FYD-UAV-V127.apk）
 
@@ -136,11 +139,7 @@ XJYGround/
 ├── SocketSupport.swift          UDP 监听 / TCP 客户端 / 地址与错误码工具
 ├── TelemetryReceiver.swift      遥测接收（UDP / TCP 双通道）
 ├── VideoReceiver.swift          FYD 图传：UDP 收帧 + 拼 JPEG
-├── FydControl.swift             FYD 控制通道（TCP 握手 + 私有指令）
-├── GoProVideoView.swift         GoPro 图层（双内核切换）
-├── TSDemuxer.swift              MPEG-TS → H.264 解封装（HLS 与 UDP 中继共用）
-├── GoproHLSPlayer.swift         自解 HLS：m3u8 → ts → TSDemuxer → 硬解
-├── F1LinkVideoView.swift        ESP32 中继图传：UDP MPEG-TS + 统计 + 排查提示
+├── FydControl.swift             FYD 控制通道（TCP 5252 握手/心跳 + 2222 CTP）
 ├── BleLink.swift                蓝牙 BLE（CoreBluetooth NUS）遥测链路
 └── SoundFX.swift                音效 / 语音播报
 ```
@@ -152,20 +151,15 @@ XJYGround/
 
 ## 固件对接
 
-配套固件 `F1Link.ino`（同学写的 ESP32 程序：F1 飞控 MSP → MAVLink，GoPro HERO3 → MPEG-TS）的
-端口、帧格式、手机 IP 学习机制、以及 App 为此改了哪些文件，全部写在
-[`F1Link固件对接说明.md`](F1Link固件对接说明.md)。
+历史文档 [`F1Link固件对接说明.md`](F1Link固件对接说明.md) 里记的是早期「ESP32 中继 + GoPro」方案（已从 App 删除）；
+现在图传只走自研 FYD，遥测走 BLE（见 [`蓝牙遥测对接说明.md`](蓝牙遥测对接说明.md)）。
 
 ## 已知限制（如实记录）
 
 - **没有实机飞行验证**，只保证能编译、能起界面、图传能出画面
-- **ESP32 中继链路还没实机跑过**：固件仍在编译，App 侧只用真实 `amba_hls-4.ts` 做过离线解封装验证
-- 中继模式下起飞/返航不可用（F1Link 固件没有 MAVLink 指令解析），按钮已置灰
-- GoPro 自解内核**只有画面没有声音**：音频要另接 AudioConverter（该流音频是 AAC ADTS）
-- GoPro HLS 延迟 1–3 秒，由相机侧分段决定，软件只能避免叠加延迟
-- 相机热点（`10.5.5.x`）与 ESP32 热点（`192.168.4.x`）不同网段：连着相机 WiFi 时收不到遥测，App 会自动把遥测 TCP 退回 UDP 监听并提示原因
+- 新版握手流程是照 APK 逻辑改的，**还没有在真板子上实测握手成功率**（板子指示灯闪 = 握上，常亮 = 没握上）
 - 小地图瓦片来自 Bing，首次加载需要联网
-- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（23 个 .swift 全过），未在 Xcode / 真机上编译**
+- 新版界面是纯代码布局，**本机没有 Xcode，只做了 tree-sitter 语法自检（19 个 .swift 全过），未在 Xcode / 真机上编译**
 - 数码变焦 1X/2X/4X 是软件中心裁切图传 JPEG，不是相机光学变焦（APK 里未见变焦指令）
 - 图库预览只下载到内存显示，不落相册（APK 的 FTP 只做到列目录 + 下载）
 
