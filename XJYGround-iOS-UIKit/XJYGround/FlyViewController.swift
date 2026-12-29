@@ -719,11 +719,17 @@ final class FlyViewController: UIViewController {
             setPill("未定位", color: Theme.yellow)
         }
 
-        // 飞行模式：P-GPS / P-ATTI / RTH / WP / ANGLE；没连上显示 N/A
-        if fresh, let cm = t.customMode {
-            let m = MavlinkParser.modeName(cm, armed: t.armed == true)
-            if modeLabel.text != m {
-                modeLabel.text = m
+        // 飞行模式：MAVLink/JSON 用 custom_mode（P-GPS / RTH …）；MSP 用 flightModeFlags（ANGLE / HORIZON / ALTHOLD / ACRO）；没连上 N/A
+        if fresh {
+            var m: String? = nil
+            if let cm = t.customMode {
+                m = MavlinkParser.modeName(cm, armed: t.armed == true)
+            } else if let sm = t.mode, !sm.isEmpty {
+                m = sm
+            }
+            let shown = m ?? "N/A"
+            if modeLabel.text != shown {
+                modeLabel.text = shown
                 view.setNeedsLayout()
             }
         } else if modeLabel.text != "N/A" {
@@ -780,6 +786,22 @@ final class FlyViewController: UIViewController {
                 battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_dangerous")
                 battIcon.tintColor = Theme.red
             } else if s <= prefs.lowSoc {
+                battLabel.textColor = Theme.yellow
+                battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_nor")
+                battIcon.tintColor = Theme.yellow
+            } else {
+                battLabel.textColor = Theme.green
+                battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_nor")
+                battIcon.tintColor = .white
+            }
+        } else if fresh, let v = t.vbat {
+            // 走 MSP（INAV 1.7.3）时没有电量百分比，只有 MSP_ANALOG 的电池电压（×0.1V）
+            battLabel.text = String(format: "%.1fV", v)
+            if v < 10.5 {
+                battLabel.textColor = Theme.red
+                battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_dangerous")
+                battIcon.tintColor = Theme.red
+            } else if v < 11.2 {
                 battLabel.textColor = Theme.yellow
                 battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_nor")
                 battIcon.tintColor = Theme.yellow
@@ -914,6 +936,11 @@ final class FlyViewController: UIViewController {
             SoundFX.shared.warn()
             return
         }
+        guard !telemetry.mspActive else {
+            flashToast("当前是 MSP 转发飞控（INAV 1.7.3）：起飞指令暂未接入 MSP，未发送")
+            SoundFX.shared.warn()
+            return
+        }
         let alert = UIAlertController(
             title: "自动起飞",
             message: "将向飞控发送 ARM + TAKEOFF（目标高度 3 米）。请确认桨叶已展开、周围无人。",
@@ -936,6 +963,11 @@ final class FlyViewController: UIViewController {
         SoundFX.shared.click()
         guard isFresh() else {
             flashToast("设备未连接：返航指令未发送")
+            SoundFX.shared.warn()
+            return
+        }
+        guard !telemetry.mspActive else {
+            flashToast("当前是 MSP 转发飞控（INAV 1.7.3）：返航指令暂未接入 MSP，未发送")
             SoundFX.shared.warn()
             return
         }

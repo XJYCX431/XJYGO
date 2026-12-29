@@ -307,6 +307,18 @@ final class SettingsViewController: UIViewController {
 
     // MARK: - 页 1：飞控参数
 
+    /// 新开发板转发 MSP 应答时：MAVLink 的 PARAM_REQUEST_READ / PARAM_SET 发进 MSP 串口只会变成噪声，直接拦住并说明
+    private func mspBlocked() -> Bool {
+        guard telemetry.mspActive else { return false }
+        SoundFX.shared.warn()
+        let a = UIAlertController(title: "当前是 MSP 转发模式",
+                                  message: "参数读 / 写走的是 MAVLink PARAM_REQUEST_READ / PARAM_SET；新开发板转发的是 MSP 应答，App 暂未接入 MSP 参数读写，未发送。",
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "好", style: .default, handler: nil))
+        present(a, animated: true, completion: nil)
+        return true
+    }
+
     private func buildParamPage() {
         stack.addArrangedSubview(sectionTitle("读 / 写参数（PARAM_REQUEST_READ / PARAM_SET）"))
 
@@ -318,11 +330,13 @@ final class SettingsViewController: UIViewController {
 
         let readBtn = actionButton("读取（PARAM_REQUEST_READ）") { [weak self] in
             guard let self = self, let name = self.paramNameField?.text, !name.isEmpty else { return }
+            guard !self.mspBlocked() else { return }
             SoundFX.shared.click()
             self.telemetry.send(MavlinkCommands.paramRequestRead(name: name))
         }
         let writeBtn = actionButton("写入（PARAM_SET）", color: Theme.yellow) { [weak self] in
             guard let self = self, let name = self.paramNameField?.text, !name.isEmpty else { return }
+            guard !self.mspBlocked() else { return }
             let v = Float(self.paramValueField?.text ?? "") ?? 0
             SoundFX.shared.confirm()
             self.telemetry.send(MavlinkCommands.paramSet(name: name, value: v))
@@ -450,6 +464,12 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(sectionTitle("蓝牙遥测"))
         let bleStatus = makeLabel("蓝牙：未启动", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.7))
         bleStatusLabel = bleStatus
+        // 手动重扫：BLE 是 iOS 上唯一不用 MFi 认证的第三方蓝牙通道（经典蓝牙 SPP 需要 MFi），
+        // 所以手机侧固定走 BLE 扫描 + 自动连接；连不上时点这里清掉旧连接重扫
+        let rescan = actionButton("重新扫描蓝牙") {
+            SoundFX.shared.click()
+            TelemetryReceiver.shared.restartBLE()
+        }
         // 第一次启动会弹系统「蓝牙 / 扫描周边设备」权限框；如果之前点了拒绝，这里一键去系统设置打开
         let openPerm = actionButton("打开系统设置（蓝牙 / 扫描周边设备权限）", color: Theme.yellow) {
             SoundFX.shared.click()
@@ -458,10 +478,11 @@ final class SettingsViewController: UIViewController {
             }
         }
         stack.addArrangedSubview(card([
-            makeLabel("遥测固定走蓝牙 BLE（连 ESP32-FC-TELEM，固件 ESP32_MAVLink_BLE.ino）", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
-            makeLabel("首次启动会请求蓝牙权限，之后 App 自动连接 ESP32-FC-TELEM，不需要手动扫描设备。同一条蓝牙连接同时收 NUS 的 MAVLink 原始流 + JSON 结构化遥测；手机 WiFi 只用来连图传。没有 UDP / TCP / 中继选项。",
+            makeLabel("遥测固定走蓝牙 BLE（扫描并连接 ESP32：旧固件 ESP32-FC-TELEM / 新 MSP 开发板 ESP32-FC-BT）", size: 12, weight: .semibold, color: UIColor.white.withAlphaComponent(0.85)),
+            makeLabel("首次启动会请求蓝牙权限，之后 App 自动扫描并连接 ESP32。同一条 BLE NUS 通道上：新开发板转发飞控的 MSP（INAV 1.7.3）应答，旧固件发 MAVLink 原始流 + JSON 结构化遥测，三种 App 都自动识别。手机 WiFi 只用来连图传，没有 UDP / TCP / 中继选项。",
                       size: 11, weight: .regular, color: UIColor.white.withAlphaComponent(0.5)),
             bleStatus,
+            rescan,
             openPerm,
         ]))
 

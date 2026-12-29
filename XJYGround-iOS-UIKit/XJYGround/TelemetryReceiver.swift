@@ -4,11 +4,12 @@ import Darwin
 
 /// 遥测接收 —— **只走蓝牙 BLE**（手机 WiFi 专心留给图传）。
 ///
-/// 对接固件 `ESP32_MAVLink_BLE.ino`（广播名 `ESP32-FC-TELEM`），同一条 BLE 连接上同时收：
-///   ① NUS notify 的 MAVLink 原始字节流（交 `MavlinkParser`）
-///   ② JSON 服务 notify 的结构化遥测（交 `EspTelemetryParser`）
-/// 两路合并：JSON 有的字段（姿态 / IMU / HUD / GPS / 心跳 / 链路计数）以 JSON 为准，
-/// 电池 SYS_STATUS、RC_CHANNELS、STATUSTEXT 这类只有原始流里才有（JSON 不带）。
+/// 对接固件两代：
+///   旧：`ESP32_MAVLink_BLE.ino`（广播名 `ESP32-FC-TELEM`）—— NUS notify 的 MAVLink 原始流（`MavlinkParser`）
+///       + JSON 服务（`EspTelemetryParser`）结构化遥测；
+///   新：ESP32 开发板从 INAV 飞控收 **MSP** 并在 BLE NUS notify 上原样转发（`MspParser`，
+///       帧格式见《MSP开发表格》），广播名 `ESP32-FC-BT`（名字里带 ESP32 就能扫到）。
+/// 三路用字段合并：MAVLink 打底，JSON 覆盖，MSP 最后覆盖（收到过 MSP 帧后以 MSP 为准）。
 final class TelemetryReceiver: ObservableObject {
 
     /// iOS 13 没有 @StateObject，用共享单例保证生命周期稳定
@@ -17,12 +18,14 @@ final class TelemetryReceiver: ObservableObject {
     @Published var statusText = "遥测未启动"
     @Published var running = false
     @Published var lastUpdate: Date?
-    /// 诊断计数：BLE 通知包数 / 有效帧数（原始 MAVLink 帧 + JSON 条数）/ 最后一条是什么
+    /// 诊断计数：BLE 通知包数 / 有效帧数（原始 MAVLink 帧 + JSON 条数 + MSP 帧数）/ 最后一条是什么
     @Published var rxDatagrams = 0
     @Published var rxFrames = 0
     @Published var lastMsgName = "-"
     /// 蓝牙这一跳的信号强度（dBm），iOS 自己 readRSSI 读的，不依赖固件
     @Published var bleRssi: Int?
+    /// 当前这路遥测是不是 MSP 转发固件（收到过 MSP 应答帧就为 true；起飞/返航等 MAVLink 指令此时不发）
+    @Published var mspActive = false
 
     private let queue = DispatchQueue(label: "xjy.telemetry", qos: .utility)
     private var ble: BleLink?
@@ -32,6 +35,9 @@ final class TelemetryReceiver: ObservableObject {
     /// JSON 结构化遥测解析器 + 它给出的状态快照
     private var jsonParser = EspTelemetryParser()
     private var jsonTel = Telemetry.empty
+    /// MSP 传输转发解析器 + 它给出的状态快照（新开发板固件：INAV 1.7.3 MSP）
+    private var mspParser = MspParser()
+    private var mspTel = Telemetry.empty
     private var datagramCount = 0
 
     // MARK: - 生命周期
@@ -46,6 +52,15 @@ final class TelemetryReceiver: ObservableObject {
             self?.ble?.stop()
             self?.statusText = "遥测已停止"
             self?.running = false
+        }
+    }
+
+    /// 设置页「重新扫描蓝牙」用：清掉旧连接重新来一遍（断开 → 重新扫描 → 连上后自动订阅）
+    func restartBLE() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.ble?.stop()
+            self.startBLELocked()
         }
     }
 
@@ -67,6 +82,9 @@ final class TelemetryReceiver: ObservableObject {
         rawTel = .empty
         jsonParser.reset()
         jsonTel = .empty
+        mspParser.reset()
+        mspTel = .empty
+        mspActive = false
         datagramCount = 0
         rxDatagrams = 0
         rxFrames = 0
@@ -103,11 +121,31 @@ final class TelemetryReceiver: ObservableObject {
     // MARK: - 解析
 
     private func parse(_ data: Data) {
+        // 新固件（MSP 原样转发）：先喂 MSP 解析器；收到过 MSP 帧就不再喂 MAVLink，
+        // 免得 MSP 负载里碰巧出现的 0xFE/0xFD 被 MAVLink 解析器当成帧头
+        if mspParser.frames > 0 {
+            if let mspFresh = mspParser.push(data) {
+                mspTel = mspFresh
+                publishMerged(source: "msp")
+            }
+            publishStats()
+            return
+        }
+        let mspFresh = mspParser.push(data)
+        if let m = mspFresh {
+            mspTel = m
+            publishMerged(source: "msp")
+        }
+        if mspParser.frames > 0 {
+            // 这一包里已经认出 MSP 帧：不再喂 MAVLink（避免同一包 MSP 负载被当 MAVLink 解析出垃圾）
+            publishStats()
+            return
+        }
         // 字节流喂给 MAVLink 解析器，解析器内部处理粘包 / 半包与字段合并
         let updated = parser.push(data)
         if let fresh = updated {
             rawTel = fresh
-            publishMerged(fromJSON: false)
+            publishMerged(source: "mavlink")
         }
         publishStats()
     }
@@ -116,7 +154,7 @@ final class TelemetryReceiver: ObservableObject {
     private func parseJSON(_ data: Data) {
         if let fresh = jsonParser.push(data) {
             jsonTel = fresh
-            publishMerged(fromJSON: true)
+            publishMerged(source: "json")
         }
         publishStats()
     }
@@ -145,16 +183,48 @@ final class TelemetryReceiver: ObservableObject {
         if let cm = t.customMode {
             t.mode = MavlinkParser.modeName(cm, armed: t.armed == true)
         }
+        // MSP 转发（INAV 1.7.3）最后覆盖：收到过 MSP 帧才合并
+        if mspParser.frames > 0 {
+            let m = mspTel
+            t.customMode = nil          // MSP 不提供 MAVLink custom_mode，模式文字用 m.mode
+            if let v = m.roll      { t.roll = v }
+            if let v = m.pitch     { t.pitch = v }
+            if let v = m.heading   { t.heading = v }
+            if let v = m.alt       { t.alt = v }
+            if let v = m.speed     { t.speed = v }
+            if let v = m.climb     { t.climb = v }
+            if let v = m.baroAlt   { t.baroAlt = v }
+            if let v = m.sats      { t.sats = v }
+            if let v = m.fix       { t.fix = v }
+            if let v = m.hdop      { t.hdop = v }
+            if let v = m.lat       { t.lat = v }
+            if let v = m.lon       { t.lon = v }
+            if let v = m.imu       { t.imu = v }
+            if let v = m.armed     { t.armed = v }
+            if let v = m.mode      { t.mode = v }
+            if let v = m.vbat      { t.vbat = v }
+            if let v = m.currentA  { t.currentA = v }
+            if let v = m.rcRaw     { t.rcRaw = v }
+            if let v = m.firmwareText, !v.isEmpty { t.firmwareText = v }
+        }
         return t
     }
 
-    private func publishMerged(fromJSON: Bool) {
+    private func publishMerged(source: String) {
         let merged = mergeTelemetry()
+        let mspOn = mspParser.frames > 0
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.telemetry = merged
             self.lastUpdate = Date()
-            self.statusText = fromJSON ? "蓝牙遥测正常 · ESP32 JSON + MAVLink" : "蓝牙遥测正常 · NUS MAVLink"
+            if self.mspActive != mspOn { self.mspActive = mspOn }
+            if mspOn {
+                self.statusText = "蓝牙遥测正常 · ESP32 MSP（INAV）"
+                // MSP 飞控不认 MAVLink：停掉每秒一包的 MAVLink 地面站心跳，免得往 MSP 串口里灌垃圾
+                self.ble?.heartbeatEnabled = false
+            } else {
+                self.statusText = source == "json" ? "蓝牙遥测正常 · ESP32 JSON + MAVLink" : "蓝牙遥测正常 · NUS MAVLink"
+            }
         }
     }
 
@@ -165,8 +235,16 @@ final class TelemetryReceiver: ObservableObject {
     private func publishStats() {
         let d = datagramCount
         let jc = jsonParser.jsonCount
-        let f = parser.frames + jc
-        let name = jc > 0 ? "JSON" : MavlinkParser.name(for: parser.lastMsgId)
+        let mc = mspParser.frames
+        let f = parser.frames + jc + mc
+        let name: String
+        if mc > 0 {
+            name = mspParser.lastFrameName
+        } else if jc > 0 {
+            name = "JSON"
+        } else {
+            name = MavlinkParser.name(for: parser.lastMsgId)
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if self.rxDatagrams != d { self.rxDatagrams = d }

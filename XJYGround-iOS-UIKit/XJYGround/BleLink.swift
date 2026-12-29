@@ -1,7 +1,9 @@
 import Foundation
 import CoreBluetooth
 
-/// ESP32 蓝牙遥测链路 —— 对接同学写的固件 `固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino`。
+/// ESP32 蓝牙遥测链路 —— 对接同学写的 ESP32 蓝牙透传固件：
+///   旧 `固件/ESP32_MAVLink_BLE/ESP32_MAVLink_BLE.ino`（MAVLink + JSON，广播名 ESP32-FC-TELEM）
+///   新 ESP32 开发板（从 INAV 收 MSP 原样转发，广播名 ESP32-FC-BT；只走 NUS 一个服务即可）
 ///
 /// 为什么用 BLE：iOS 对任意 USB 串口只认 MFi(iAP2)，第三方 App 拿不到；
 /// 而 CoreBluetooth 是系统公开能力，不需要任何认证。
@@ -26,8 +28,8 @@ final class BleLink: NSObject {
     // 结构化遥测 JSON
     static let jsonServiceUUID = CBUUID(string: "7A1E0001-9C3B-4A6D-9F0C-1B2D3E4F5A6B")
     static let jsonCharUUID    = CBUUID(string: "7A1E0002-9C3B-4A6D-9F0C-1B2D3E4F5A6B")
-    /// 名字筛选：固件默认 `ESP32-FC-TELEM`；老固件名里带 XJY / F1 的也认
-    static let nameHints       = ["ESP32-FC-TELEM", "ESP32", "XJY", "F1"]
+    /// 名字筛选：旧固件 `ESP32-FC-TELEM`、新 MSP 开发板 `ESP32-FC-BT`；名字里带 ESP32 / XJY / F1 的都认
+    static let nameHints       = ["ESP32-FC-TELEM", "ESP32-FC-BT", "ESP32", "XJY", "F1"]
 
     /// NUS 原始 MAVLink 字节流（板子 → 手机）
     var onBytes: ((Data) -> Void)?
@@ -47,6 +49,9 @@ final class BleLink: NSObject {
     private var jsonChar: CBCharacteristic?    // JSON notify
     private var readyAnnounced = false
     private var heartbeat: Timer?
+    /// 是否每秒写一包 MAVLink 地面站心跳。检测到对端是 MSP 转发固件后（TelemetryReceiver）置 false，
+    /// 免得把 MAVLink 帧写进 MSP 串口
+    var heartbeatEnabled = true
     private var rescan: Timer?
     private var scanning = false
 
@@ -64,6 +69,7 @@ final class BleLink: NSObject {
     // MARK: - 生命周期（全部在主线程）
 
     func start() {
+        heartbeatEnabled = true
         if central == nil {
             say("蓝牙：正在启动…")
             // 初始化就会弹系统「蓝牙」权限框（文案 = Info.plist 的 NSBluetoothAlwaysUsageDescription）；
@@ -182,6 +188,7 @@ final class BleLink: NSObject {
         heartbeat?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
+            guard self.heartbeatEnabled else { return }
             // 固件 ENABLE_FC_WRITE=1 时会把写来的字节转给飞控 UART2；也是 App 侧「链路还活着」的探针
             self.write(MavlinkCommands.gcsHeartbeat())
         }

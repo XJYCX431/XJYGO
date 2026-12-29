@@ -76,10 +76,10 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 | 顶栏 GPS 信号条 | 5 格信号条（卫星 ≥12→5 格 … ≥1→1 格；没连上灰 0 格） | GPS_RAW_INT `satellites_visible` |
 | 顶栏 遥控/链路条 | 5 格信号条（优先空中链路 `wl_rssi`，没有就退回蓝牙 RSSI） | `Telemetry.linkRssi` / `TelemetryReceiver.bleRssi` |
 | 顶栏 HD 条 | 5 格信号条（按图传帧率 fps 分 0–5 格） | `VideoReceiver.fps` / `frame` |
-| 顶栏 电量 | `N/A`（绿色占位）或 `16%`（低电变黄 / 严重低电变红） | SYS_STATUS / BATTERY_STATUS（没遥测时退回相机电量） |
+| 顶栏 电量 | `N/A`（绿色占位）或 `16%`（低电变黄 / 严重低电变红）；MSP 固件没有百分比，改显示电压如 `12.6V` | SYS_STATUS / BATTERY_STATUS（没遥测时退回相机电量）；MSP_ANALOG `vbat` |
 | 顶栏 ••• | 弹出菜单：飞机状态 / 设置 / 图库（手机相册）/ 断开连接 | `UIAlertController` actionSheet |
-| 左侧 ↑ 起飞 | 弹确认框 → 发 `ARM + TAKEOFF(3m)`；没遥测只提示不发 | `MavlinkCommands.takeoffSequence` → `TelemetryReceiver.send`（BLE 写 ESP32 → 飞控） |
-| 左侧 ↓ 返航 | 弹确认框 → 发 `MAV_CMD_NAV_RETURN_TO_LAUNCH`；没遥测只提示不发 | `MavlinkCommands.rtl()` → BLE |
+| 左侧 ↑ 起飞 | 弹确认框 → 发 `ARM + TAKEOFF(3m)`；没遥测只提示不发；**MSP 转发固件下提示「暂未接入 MSP」不发** | `MavlinkCommands.takeoffSequence` → `TelemetryReceiver.send`（BLE 写 ESP32 → 飞控） |
+| 左侧 ↓ 返航 | 弹确认框 → 发 `MAV_CMD_NAV_RETURN_TO_LAUNCH`；没遥测只提示不发；**MSP 转发固件下同上不发** | `MavlinkCommands.rtl()` → BLE |
 | 右侧 变焦滑杆 | 竖排刻度 + 蓝色圆点手柄，拖动连续 1X~4X，松手吸附 1X / 2X / 4X（软件中心裁切） | `ZoomRailControl` → `FlyViewController.zoomed(_:zoom:)` |
 | 右侧 切镜头 | 前后镜头切换（图传没画面时提示并不发） | `FydControl.switchCamera()`（HN 指令 26） |
 | 右侧 快门 | **截图**：把当前帧（含变焦裁切）存进手机相册；白圈 + 闪白 + 快门音 | `UIImageWriteToSavedPhotosAlbum`（`NSPhotoLibraryAddUsageDescription`） |
