@@ -313,3 +313,184 @@ final class BitrateChartView: UIView {
         ("0" as NSString).draw(at: CGPoint(x: left, y: bottom - 2), withAttributes: attrs)
     }
 }
+
+// MARK: - DJI Fly 风格：顶栏斜切状态牌
+
+/// 顶栏左侧的斜切状态牌（左边斜切、右边竖直的平行四边形，灰白渐变底 + 白色粗体字）
+/// 只显示真实遥测状态：设备未连接 / 未定位 / 可以起飞 / 飞行中
+final class SlantStatusControl: UIControl {
+
+    var font: UIFont = Theme.text(15, .bold) {
+        didSet { titleLbl.font = font }
+    }
+    var text: String { return titleLbl.text ?? "" }
+
+    private let grad = CAGradientLayer()
+    private let maskShape = CAShapeLayer()
+    private let titleLbl = UILabel()
+    private let slant: CGFloat = 15
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        grad.colors = [UIColor(white: 0.60, alpha: 0.97).cgColor,
+                       UIColor(white: 0.32, alpha: 0.97).cgColor]
+        grad.startPoint = CGPoint(x: 0, y: 0.5)
+        grad.endPoint = CGPoint(x: 1, y: 0.5)
+        layer.addSublayer(grad)
+        maskShape.fillColor = UIColor.black.cgColor
+        grad.mask = maskShape
+
+        titleLbl.text = "设备未连接"
+        titleLbl.textColor = .white
+        titleLbl.font = font
+        titleLbl.textAlignment = .left
+        titleLbl.lineBreakMode = .byClipping
+        addSubview(titleLbl)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func set(_ t: String, color: UIColor = .white) {
+        titleLbl.text = t
+        titleLbl.textColor = color
+    }
+
+    /// 按当前文字算这块斜切牌需要的宽度
+    var intrinsicWidth: CGFloat {
+        let w = ((titleLbl.text ?? "") as NSString).size(withAttributes: [.font: font]).width
+        return ceil(w) + slant + 24
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let b = bounds
+        grad.frame = b
+        let p = UIBezierPath()
+        p.move(to: CGPoint(x: slant, y: 0))
+        p.addLine(to: CGPoint(x: b.width, y: 0))
+        p.addLine(to: CGPoint(x: b.width, y: b.height))
+        p.addLine(to: CGPoint(x: 0, y: b.height))
+        p.close()
+        maskShape.frame = CGRect(origin: .zero, size: b.size)
+        maskShape.path = p.cgPath
+        titleLbl.frame = CGRect(x: slant + 7, y: 0, width: b.width - slant - 14, height: b.height)
+    }
+}
+
+// MARK: - DJI Fly 风格：右侧竖排数码变焦滑杆
+
+/// 白色小点刻度 + 蓝色圆点手柄；拖动时连续变焦（1X~4X），松手吸附到 1X / 2X / 4X。
+/// 只做「软件中心裁切」，不改相机（FYD 没有变焦指令，见 FYD图传协议分析.md 第 149 行）。
+final class ZoomRailControl: UIControl {
+
+    let stops: [CGFloat] = [1, 2, 4]
+    var value: CGFloat = 1 {
+        didSet { setNeedsDisplay() }
+    }
+    /// 拖动中每次变化都回调
+    var onChange: ((CGFloat) -> Void)?
+    /// 松手吸附后回调
+    var onCommit: ((CGFloat) -> Void)?
+
+    private let padTop: CGFloat = 14
+    private let padBottom: CGFloat = 14
+    private var dragging = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        contentMode = .redraw
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var lo: CGFloat { return stops.first ?? 1 }
+    private var hi: CGFloat { return stops.last ?? 4 }
+
+    private func yFor(_ v: CGFloat) -> CGFloat {
+        let top = padTop
+        let bottom = bounds.height - padBottom
+        let t = hi > lo ? min(1, max(0, (v - lo) / (hi - lo))) : 0
+        return bottom - t * (bottom - top)
+    }
+
+    private func valueFor(y: CGFloat) -> CGFloat {
+        let top = padTop
+        let bottom = bounds.height - padBottom
+        guard bottom > top else { return lo }
+        let t = min(1, max(0, (bottom - y) / (bottom - top)))
+        return lo + t * (hi - lo)
+    }
+
+    @objc private func handlePan(_ g: UIPanGestureRecognizer) {
+        let p = g.location(in: self)
+        switch g.state {
+        case .began, .changed:
+            dragging = true
+            let v = valueFor(y: p.y)
+            value = v
+            onChange?(v)
+        case .ended, .cancelled:
+            dragging = false
+            var best = stops.first ?? 1
+            var bestD = CGFloat.greatestFiniteMagnitude
+            for s in stops {
+                let d = abs(s - value)
+                if d < bestD { bestD = d; best = s }
+            }
+            value = best
+            onCommit?(best)
+        default:
+            break
+        }
+    }
+
+    private func isStop(_ y: CGFloat) -> Bool {
+        for s in stops {
+            if abs(yFor(s) - y) < 1.6 { return true }
+        }
+        return false
+    }
+
+    private func zoomText(_ v: CGFloat) -> String {
+        if abs(v - round(v)) < 0.06 { return "\(Int(round(v)))X" }
+        return String(format: "%.1fX", v)
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let cx = bounds.midX
+        let top = padTop
+        let bottom = bounds.height - padBottom
+        guard bottom > top else { return }
+
+        // 刻度：沿竖线排的小白点（1X / 2X / 4X 三处更大更亮）
+        let n = 23
+        for i in 0..<n {
+            let y = bottom - (bottom - top) * CGFloat(i) / CGFloat(n - 1)
+            let big = isStop(y)
+            let r: CGFloat = big ? 2.5 : 1.5
+            let a: CGFloat = big ? 0.95 : 0.5
+            ctx.setFillColor(UIColor.white.withAlphaComponent(a).cgColor)
+            ctx.fillEllipse(in: CGRect(x: cx - r, y: y - r, width: r * 2, height: r * 2))
+        }
+
+        // 蓝色圆点手柄
+        let hy = yFor(value)
+        let hr: CGFloat = dragging ? 8.5 : 7
+        ctx.setFillColor(UIColor(red: 0.16, green: 0.66, blue: 1.0, alpha: 0.26).cgColor)
+        ctx.fillEllipse(in: CGRect(x: cx - hr - 4, y: hy - hr - 4, width: (hr + 4) * 2, height: (hr + 4) * 2))
+        ctx.setFillColor(UIColor(red: 0.16, green: 0.66, blue: 1.0, alpha: 1.0).cgColor)
+        ctx.fillEllipse(in: CGRect(x: cx - hr, y: hy - hr, width: hr * 2, height: hr * 2))
+
+        // 当前倍数：画在手柄左边
+        let txt = zoomText(value)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: Theme.mono(9, .semibold),
+            .foregroundColor: UIColor.white.withAlphaComponent(0.92),
+        ]
+        let ts = (txt as NSString).size(withAttributes: attrs)
+        (txt as NSString).draw(at: CGPoint(x: cx - hr - 6 - ts.width, y: hy - ts.height / 2), withAttributes: attrs)
+    }
+}

@@ -47,44 +47,51 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
   - 蓝牙那一段是 iOS 自己 `readRSSI()` 读的，不需要固件配合
   - 空中那一段手机测不到，只能由地面板测了用 MAVLink 报上来；没报就显示 `--`，不编数字
   - 图传（相机 WiFi）那一段 iOS 拿不到 WiFi RSSI，用图传 fps / 码率 / 断流当健康度
-- 界面（2026-12-28 按手绘稿重绘，`FlyViewController.swift`）：见下一节「新版界面」
+- 界面（2026-12-29 按 DJI Fly 相机页布局重画，`FlyViewController.swift`）：见下一节「主界面」
 - 地图：Bing 瓦片，双指缩放 / 双击放大 / ±与复位按钮，用户手动缩放后不再被遥测回调改回
 
-## 新版界面（按手绘稿重绘）
+## 主界面（2026-12-29 按 DJI Fly 相机页布局重画；左上角是 XJY，不是 DJI）
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ XJY  设置  可以起飞  P-GPS  ▮图传 ▮飞机  GPS:6  🔋16% 10V │ ← 顶栏
-├──────────────────────────────────────────────────────────────┤
-│                                                              │
-│                     图 传（手机 WiFi 连图传 · 蓝牙收遥测）     │
-│                                                              │     ○      ← 快门（截图存相册）
-│                         [1X 变焦]                     [图库]  │
-│                                                              │
-│  [姿态球]                                                    │
-│  ┌────────┐  H: 799m  +0.0m/s                                │
-│  │ 小地图  │  D: 5000m  0.0m/s                                │
-│  └────────┘                                                  │
-└──────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ XJY ▌设备未连接▐         ✈N/A  📡▮▮▮  🎮▮▮▮  HD▮▮▮  🔋N/A  •••  │ ← 顶栏
+├────────────────────────────────────────────────────────────────────┤
+│                        （全屏图传）                         ○切镜头 │
+│      ↑ 起飞                                               ║●║ 变焦  │
+│                                                               ◯快门 │
+│      ↓ 返航                                               ⚙设置   │
+│  ┌────────┐                                                       │
+│  │ 小地图  │   D N/A          H N/A        A N/A                   │
+│  └────────┘   H.S N/A        V.S N/A                      ▶图库   │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-| 位置 | 内容 | 数据来源 |
+**没连上飞机时，顶栏模式 / 电量 / 底部 D、H.S、H、V.S、A 全部显示 `N/A`，状态牌显示「设备未连接」**（有遥测帧且 5 秒内才切换成真实值）。真实数据 / 真实指令对照：
+
+| 位置 | 内容 | 数据来源 / 动作 |
 |---|---|---|
-| 顶栏 XJY | 工作室 logo | 固定文字 |
-| 顶栏 设置 | 打开设置面板（6 页：状态/参数/遥控/图传/电池/通用，无相机页） | `SettingsViewController`（图传地址默认 `192.168.1.1`） |
-| 顶栏 飞机状态 | `可以起飞` / `未定位` / `飞行中` / `无遥测`，**点了弹详情** | 遥测 fresh(<5s) + 解锁 + fix≥3 + 卫星≥6 |
-| 顶栏 模式 | `P-GPS` / `P-ATTI` / `WP` / `RTH` / `ANGLE` | HEARTBEAT `custom_mode` |
-| 顶栏 双信号 | ▮图传（按 fps 分 0–5 级）、▮飞机（空中链路 `wl_rssi`，没有就退回蓝牙 RSSI） | `VideoReceiver.fps`、`Telemetry.linkRssi`、`TelemetryReceiver.bleRssi` |
-| 顶栏 GPS | `GPS:6`（<6 变黄） | GPS_RAW_INT `satellites_visible` |
-| 顶栏 电量 | 图标 + `16% 10.0V` | SYS_STATUS / BATTERY_STATUS（没遥测时退回相机电量） |
-| 主区 图传 | 全屏 `VideoReceiver.frame`，长按隐藏/显示 HUD | FYD UDP 5555（HN）/ 2224（杰理） |
-| 左下 小地图 | Bing 瓦片 + 返航点 + 飞机位置 + 航迹；左上胶囊按钮切「姿态球 / 地图」 | `BingMapUIView`、`AttitudeBallUIView` |
-| 小地图点击放大 | 地图铺满全屏，图传缩成左上角 118pt 小窗（`收起地图` 或点小窗还原） | 同上 |
-| 底部 H | `H: 高度 + 垂直速度` | VFR_HUD alt / climb（本固件 climb@12） |
-| 底部 D | `D: 距返航点 + 水平速度` | GLOBAL_POSITION_INT / VFR_HUD ground speed |
-| 右栏 快门 | **截图**：把当前显示的那帧图传（含变焦裁切）存进手机相册；白圆 + 闪白 + 快门音 | `UIImageWriteToSavedPhotosAlbum`（`NSPhotoLibraryAddUsageDescription`） |
-| 右栏 图库 | **手机相册**：最近 120 张图片网格，点开看大图；首次弹相册读取权限 | `PhotoGalleryViewController`（`Photos` 框架，`NSPhotoLibraryUsageDescription`） |
-| 右栏 1X | 数码变焦 1X → 2X → 4X（软件中心裁切，不改相机） | `FlyViewController.zoomed(_:zoom:)` |
+| 顶栏 左 | `XJY` 工作室标志（白色粗体，不是 DJI 标志） | 固定文字 |
+| 顶栏 斜切状态牌 | `设备未连接` / `未定位` / `可以起飞` / `飞行中`，**点了弹飞机状态详情** | 遥测 fresh(<5s) + 解锁 + fix≥3 + 卫星≥6；`SlantStatusControl` |
+| 顶栏 模式 | `P-GPS` / `P-ATTI` / `WP` / `RTH` / `ANGLE`，没连上 `N/A` | HEARTBEAT `custom_mode`（`MavlinkParser.modeName`） |
+| 顶栏 GPS 信号条 | 5 格信号条（卫星 ≥12→5 格 … ≥1→1 格；没连上灰 0 格） | GPS_RAW_INT `satellites_visible` |
+| 顶栏 遥控/链路条 | 5 格信号条（优先空中链路 `wl_rssi`，没有就退回蓝牙 RSSI） | `Telemetry.linkRssi` / `TelemetryReceiver.bleRssi` |
+| 顶栏 HD 条 | 5 格信号条（按图传帧率 fps 分 0–5 格） | `VideoReceiver.fps` / `frame` |
+| 顶栏 电量 | `N/A`（绿色占位）或 `16%`（低电变黄 / 严重低电变红） | SYS_STATUS / BATTERY_STATUS（没遥测时退回相机电量） |
+| 顶栏 ••• | 弹出菜单：飞机状态 / 设置 / 图库（手机相册）/ 断开连接 | `UIAlertController` actionSheet |
+| 左侧 ↑ 起飞 | 弹确认框 → 发 `ARM + TAKEOFF(3m)`；没遥测只提示不发 | `MavlinkCommands.takeoffSequence` → `TelemetryReceiver.send`（BLE 写 ESP32 → 飞控） |
+| 左侧 ↓ 返航 | 弹确认框 → 发 `MAV_CMD_NAV_RETURN_TO_LAUNCH`；没遥测只提示不发 | `MavlinkCommands.rtl()` → BLE |
+| 右侧 变焦滑杆 | 竖排刻度 + 蓝色圆点手柄，拖动连续 1X~4X，松手吸附 1X / 2X / 4X（软件中心裁切） | `ZoomRailControl` → `FlyViewController.zoomed(_:zoom:)` |
+| 右侧 切镜头 | 前后镜头切换（图传没画面时提示并不发） | `FydControl.switchCamera()`（HN 指令 26） |
+| 右侧 快门 | **截图**：把当前帧（含变焦裁切）存进手机相册；白圈 + 闪白 + 快门音 | `UIImageWriteToSavedPhotosAlbum`（`NSPhotoLibraryAddUsageDescription`） |
+| 右侧 设置 | 打开设置面板（6 页：状态/参数/遥控/图传/电池/通用） | `SettingsViewController`（图传地址默认 `192.168.1.1`） |
+| 左下 小地图 | Bing 瓦片 + 返航点 + 飞机位置 + 航迹；上方胶囊切「姿态球 / 地图」；点地图全屏 | `BingMapUIView`、`AttitudeBallUIView` |
+| 底部 D / H.S | 距返航点（大字）/ 水平速度（小字） | GLOBAL_POSITION_INT、VFR_HUD ground speed |
+| 底部 H / V.S | 高度（大字）/ 垂直速度（小字） | VFR_HUD alt / climb |
+| 底部 A | 气压高度（小字） | ESP32 JSON `hri.pa` |
+| 右下 ▶ 图库 | 手机相册：最近 120 张图片网格，点开看大图；首次弹相册读取权限 | `PhotoGalleryViewController`（`Photos` 框架） |
+
+> **没做的 DJI 截图元素（因为 FYD 图传 / 飞控没有对应数据或指令，不做假控件）**：
+> ISO / SHUTTER / EV / WB / SD / CAPACITY 相机参数条与 AE 锁定（FYD 协议不回报曝光参数、也没有 AE 指令）。
 
 ### HN 握手稳定性（2026-12-28 逐条照搬 APK）
 
@@ -133,7 +140,7 @@ XJYGround/
 ├── Theme.swift                  配色 / 字体 / 资源加载
 ├── Widgets.swift                胶囊按钮、滑动确认、刻度带
 ├── AttitudeBallUIView.swift     姿态球（CoreGraphics 绘制）
-├── FlyViewController.swift      飞行主界面（手绘稿：顶栏 / 图传 / 小地图 / H·D / 右栏）
+├── FlyViewController.swift      飞行主界面（DJI Fly 风格：XJY 顶栏 / 左侧起飞·返航 / 右侧变焦·快门 / 底部大字遥测）
 ├── AircraftStatusViewController.swift  点「飞机状态」弹出的全字段详情面板
 ├── PhotoGalleryViewController.swift  图库 = 手机相册（Photos 权限 + 网格缩略图 + 大图预览）
 ├── SettingsViewController.swift 设置面板
