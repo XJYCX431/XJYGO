@@ -1,5 +1,9 @@
 import UIKit
 import Combine
+// Xcode 11 的 Canvas 实时预览只认 SwiftUI 入口：用 #if 包住，Release 包不会带 SwiftUI 预览代码
+#if canImport(SwiftUI) && DEBUG
+import SwiftUI
+#endif
 
 /// 可被任意实例直接调用的「实时预览」页（FYD 图传画面全屏预览）。
 ///
@@ -212,3 +216,52 @@ final class LivePreviewViewController: UIViewController {
         }
     }
 }
+
+// MARK: - Xcode 11 实时编译预览（Editor → Canvas）
+//
+// Xcode 11 的 Preview/Canvas 不能直接显示 UIKit 控制器，必须在代码里加一层
+// SwiftUI 的 UIViewControllerRepresentable 桥接 + PreviewProvider 入口，
+// 并把 SwiftUI 的 import 放在文件最前面（用 #if canImport(SwiftUI) && DEBUG 包住，
+// 正式打包不会编进去，也不影响 Xcode 11 / iOS 13 工程）。
+//
+// 用法：在 Xcode 11 打开本文件 → 点 Editor → Canvas（或编辑器右上角 Resume），
+// 选 LivePreviewViewController_Previews 或 FlyViewController_Previews。
+#if canImport(SwiftUI) && DEBUG
+@available(iOS 13.0, *)
+private struct LivePreviewViewControllerPreview: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> LivePreviewViewController {
+        return LivePreviewViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: LivePreviewViewController, context: Context) {
+    }
+}
+
+@available(iOS 13.0, *)
+struct LivePreviewViewController_Previews: PreviewProvider {
+    static var previews: some View {
+        LivePreviewViewControllerPreview()
+            .previewLayout(.fixed(width: 667, height: 375))
+            .edgesIgnoringSafeArea(.all)
+    }
+}
+
+@available(iOS 13.0, *)
+private struct FlyViewControllerPreview: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> FlyViewController {
+        return FlyViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: FlyViewController, context: Context) {
+    }
+}
+
+@available(iOS 13.0, *)
+struct FlyViewController_Previews: PreviewProvider {
+    static var previews: some View {
+        FlyViewControllerPreview()
+            .previewLayout(.fixed(width: 667, height: 375))
+            .edgesIgnoringSafeArea(.all)
+    }
+}
+#endif
