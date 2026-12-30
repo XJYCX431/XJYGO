@@ -199,6 +199,7 @@ final class TelemetryReceiver: ObservableObject {
             if let v = m.hdop      { t.hdop = v }
             if let v = m.lat       { t.lat = v }
             if let v = m.lon       { t.lon = v }
+            if let v = m.distanceToHome { t.distanceToHome = v }
             if let v = m.imu       { t.imu = v }
             if let v = m.armed     { t.armed = v }
             if let v = m.mode      { t.mode = v }

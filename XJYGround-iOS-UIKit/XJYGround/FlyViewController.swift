@@ -65,24 +65,6 @@ final class FlyViewController: UIViewController {
     private var fitRC = true
     private var fitHD = true
 
-    // MARK: - 相机参数条（ISO / SHUTTER / EV / WB / SD / CAPACITY / AE）
-    private let camLeftBox = UIView()
-    private let camRightBox = UIView()
-    private let isoCap = makeLabel("ISO", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
-    private let shutterCap = makeLabel("SHUTTER", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
-    private let evCap = makeLabel("EV", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
-    private let wbCap = makeLabel("WB", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
-    private let capacityCap = makeLabel("CAPACITY", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
-    private let sdGlyph = SDCardGlyphView(frame: .zero)
-    private let isoVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let shutterVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let evVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let wbVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let capacityVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let sdVal = makeLabel("N/A", size: 12.5, weight: .semibold)
-    private let aeBtn = UIButton(type: .custom)
-    private var camViews: [UIView] = []
-
     // MARK: - 左侧指令按钮
     private let takeoffBtn = UIButton(type: .custom)
     private let rthBtn = UIButton(type: .custom)
@@ -132,6 +114,7 @@ final class FlyViewController: UIViewController {
 
     // MARK: - 状态
     private var homeCoord: (Double, Double)?
+    private var wasArmed = false
     private let phoneLocation = LocationService.shared
     private var phoneCoord: (Double, Double)?     // 手机原始 WGS84 坐标（CLLocation）
     private var track: [(Double, Double)] = []
@@ -151,7 +134,6 @@ final class FlyViewController: UIViewController {
 
         setupVideoAndMap()
         setupTopBar()
-        setupCameraStrip()
         setupLeftRail()
         setupRightRail()
         setupBottom()
@@ -284,43 +266,6 @@ final class FlyViewController: UIViewController {
 
         moreBtn.addTarget(self, action: #selector(openMoreMenu), for: .touchUpInside)
         topBar.addSubview(moreBtn)
-    }
-
-    private func setupCameraStrip() {
-        for box in [camLeftBox, camRightBox] {
-            box.backgroundColor = UIColor(white: 0.02, alpha: 0.96)
-            box.layer.cornerRadius = 1
-            view.addSubview(box)
-        }
-        for l in [isoCap, shutterCap, evCap, wbCap, capacityCap] {
-            l.textAlignment = .left
-            l.adjustsFontSizeToFitWidth = true
-            l.minimumScaleFactor = 0.6
-            l.numberOfLines = 1
-            view.addSubview(l)
-        }
-        for v in [isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal] {
-            v.textColor = .white
-            v.textAlignment = .left
-            v.adjustsFontSizeToFitWidth = true
-            v.minimumScaleFactor = 0.7
-            view.addSubview(v)
-        }
-        view.addSubview(sdGlyph)
-
-        // AE 框：直接用素材 ae_box.png（黑底白字开锁 + AE 的成品图）；FYD 协议没有曝光锁定指令，点了只说明
-        aeBtn.setImage(AssetLoader.image("ae_box"), for: .normal)
-        aeBtn.imageView?.contentMode = .scaleToFill
-        aeBtn.backgroundColor = .black
-        aeBtn.layer.borderWidth = 0.6
-        aeBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.22).cgColor
-        aeBtn.layer.cornerRadius = 1.5
-        aeBtn.clipsToBounds = true
-        aeBtn.addTarget(self, action: #selector(aeTapped), for: .touchUpInside)
-        view.addSubview(aeBtn)
-
-        camViews = [camLeftBox, camRightBox, isoCap, shutterCap, evCap, wbCap, capacityCap,
-                    sdGlyph, isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal, aeBtn] as [UIView]
     }
 
     private func setupLeftRail() {
@@ -521,7 +466,6 @@ final class FlyViewController: UIViewController {
 
         layoutTopBar(w: w, h: h, safeTop: safeTop, safeL: safeL, safeR: safeR, s: s, barH: barH)
         layoutVideoAndMap(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, barH: barH, s: s)
-        layoutCameraStrip(w: w, safeTop: safeTop, safeL: safeL, s: s, barH: barH)
         layoutLeftRail(w: w, h: h, safeL: safeL, s: s)
         layoutRightRail(w: w, h: h, safeBottom: safeBottom, safeR: safeR, s: s)
         layoutBottom(w: w, h: h, safeBottom: safeBottom, safeL: safeL, safeR: safeR, s: s)
@@ -630,38 +574,6 @@ final class FlyViewController: UIViewController {
             videoBorder.isHidden = true
             mapCollapseBtn.isHidden = true
         }
-    }
-
-    private func layoutCameraStrip(w: CGFloat, safeTop: CGFloat, safeL: CGFloat, s: CGFloat, barH: CGFloat) {
-        // 截图：黑条顶 y=45pt（顶栏 36pt 下方 9pt 起），左盒 x=396..534.5，右盒 x=545..613，AE 框 623.5..657 稍高
-        let camTop = safeTop + 45 * s
-        let boxH = 30.5 * s
-        camLeftBox.frame = CGRect(x: safeL + 396 * s, y: camTop, width: 139 * s, height: boxH)
-        camRightBox.frame = CGRect(x: safeL + 545 * s, y: camTop, width: 68 * s, height: boxH)
-        aeBtn.frame = CGRect(x: safeL + 623.5 * s, y: camTop + 1 * s, width: 34 * s, height: 34 * s)
-
-        let capFont = UIFont.systemFont(ofSize: max(5, 7 * s), weight: .regular)
-        for l in [isoCap, shutterCap, evCap, wbCap, capacityCap] { l.font = capFont }
-        let capY = camTop + 2.2 * s
-        let capH = 8.5 * s
-        isoCap.frame = CGRect(x: safeL + 401.5 * s, y: capY, width: 26 * s, height: capH)
-        shutterCap.frame = CGRect(x: safeL + 433.5 * s, y: capY, width: 34 * s, height: capH)
-        evCap.frame = CGRect(x: safeL + 470.5 * s, y: capY, width: 18 * s, height: capH)
-        wbCap.frame = CGRect(x: safeL + 500.5 * s, y: capY, width: 22 * s, height: capH)
-        capacityCap.frame = CGRect(x: safeL + 578.5 * s, y: capY, width: 40 * s, height: capH)
-        sdGlyph.frame = CGRect(x: safeL + 548.5 * s, y: camTop + 4.0 * s, width: 12 * s, height: 8.0 * s)
-
-        let valFont = UIFont.systemFont(ofSize: 12.5 * s, weight: .semibold)
-        for v in [isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal] { v.font = valFont }
-        let valY = camTop + 13.8 * s
-        let valH = 16 * s
-        let valW = 24 * s
-        isoVal.frame = CGRect(x: safeL + 399 * s, y: valY, width: valW, height: valH)
-        shutterVal.frame = CGRect(x: safeL + 433.5 * s, y: valY, width: valW, height: valH)
-        evVal.frame = CGRect(x: safeL + 470.5 * s, y: valY, width: valW, height: valH)
-        wbVal.frame = CGRect(x: safeL + 500.5 * s, y: valY, width: valW, height: valH)
-        sdVal.frame = CGRect(x: safeL + 548.5 * s, y: valY, width: valW, height: valH)
-        capacityVal.frame = CGRect(x: safeL + 578.5 * s, y: valY, width: valW, height: valH)
     }
 
     private func layoutLeftRail(w: CGFloat, h: CGFloat, safeL: CGFloat, s: CGFloat) {
@@ -801,9 +713,6 @@ final class FlyViewController: UIViewController {
         topShade.isHidden = hudHidden
 
         for v in [takeoffBtn, rthBtn, zoomRail, camSwitchBtn, shootModeLabel, shutterBtn, adjBtn, galleryBtn] {
-            v.isHidden = hideForMap
-        }
-        for v in camViews {
             v.isHidden = hideForMap
         }
         for l in metricViews {
@@ -987,15 +896,25 @@ final class FlyViewController: UIViewController {
     private func applyTelemetry(_ t: Telemetry) {
         let fresh = isFresh()
 
-        // 斜切状态牌
+        // 解锁瞬间把当前位置记为返航点（INAV 也是解锁时定 Home），修正「App 连上时飞机已经飞走导致 D 恒为 0」
+        if fresh, let armed = t.armed {
+            if armed && !wasArmed, let la = t.lat, let lo = t.lon,
+               abs(la) > 0.01 || abs(lo) > 0.01 {
+                homeCoord = (la, lo)
+            }
+            wasArmed = armed
+        } else if !fresh {
+            wasArmed = false
+        }
+
+        // 斜切状态牌：没定到位 = 谨慎飞行（视觉定位）；有 GPS（3D 定位 + 卫星数够）= GPS模式
+        let gpsLocked = fresh && (t.fix ?? 0) >= 3 && (t.sats ?? 0) >= 6
         if !fresh {
             setPill("设备未连接", color: .white)
-        } else if t.armed == true {
-            setPill("飞行中", color: .white)
-        } else if (t.fix ?? 0) >= 3 && (t.sats ?? 0) >= 6 {
-            setPill("可以起飞", color: .white)
+        } else if gpsLocked {
+            setPill("GPS模式", color: .white)
         } else {
-            setPill("未定位", color: Theme.yellow)
+            setPill("谨慎飞行（视觉定位）", color: Theme.yellow)
         }
 
         // 飞行模式：MAVLink/JSON 用 custom_mode（P-GPS / RTH …）；MSP 用 flightModeFlags（ANGLE / HORIZON / ALTHOLD / ACRO）；没连上 N/A
@@ -1098,12 +1017,20 @@ final class FlyViewController: UIViewController {
         }
 
         // 底部大字：D 距返航点
-        if fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 {
-            if homeCoord == nil { homeCoord = (la, lo) }
-            if let home = homeCoord {
-                setReadout(dVal, String(format: "%.0fm", AircraftStatusViewController.distance(home, (la, lo))))
+        // 优先用飞控 MSP_COMP_GPS 直接回报的 distanceToHome（真实返航点距离，不依赖 App 自己把首帧当返航点）；
+        // 没收到 107 时退回用经纬度估算；已连接但还没 GPS 时显示 0m（不再显示 N/A）
+        if fresh {
+            if let d = t.distanceToHome {
+                setReadout(dVal, String(format: "%.0fm", max(0, d)))
+            } else if let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 {
+                if homeCoord == nil { homeCoord = (la, lo) }
+                if let home = homeCoord {
+                    setReadout(dVal, String(format: "%.0fm", AircraftStatusViewController.distance(home, (la, lo))))
+                } else {
+                    setReadout(dVal, "0m")
+                }
             } else {
-                setReadout(dVal, nil)
+                setReadout(dVal, "0m")
             }
         } else {
             setReadout(dVal, nil)
@@ -1290,13 +1217,7 @@ final class FlyViewController: UIViewController {
         flashToast("切换前后镜头（FYD 指令已发送）")
     }
 
-    // MARK: - 相机条 / 小地图按钮动作
-
-    /// AE 框：FYD 图传协议里没有曝光锁定指令，所以只说明，不做假状态
-    @objc private func aeTapped() {
-        SoundFX.shared.click()
-        flashToast("FYD 图传协议没有曝光锁定（AE Lock）指令，这里只做界面占位")
-    }
+    // MARK: - 小地图按钮动作
 
     /// 右上定位按钮：回到飞机当前位置（没有 GPS 就提示）
     @objc private func locateTapped() {

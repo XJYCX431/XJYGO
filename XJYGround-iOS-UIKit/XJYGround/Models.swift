@@ -46,6 +46,8 @@ struct Telemetry: Equatable {
     var sats: Int?
     var fix: Int?
     var hdop: Double?
+    /// 到返航点距离（米）：MSP_COMP_GPS 直接回报；没有时 App 用首帧经纬度当返航点估算
+    var distanceToHome: Double?
     var vbat: Double?
     var soc: Int?
     var mode: String?

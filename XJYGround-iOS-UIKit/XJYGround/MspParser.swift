@@ -217,8 +217,14 @@ struct MspParser {
             state.firmwareText = "INAV MSP API \(p[1]).\(p[2])（协议 v\(p[0])）"
             return true
 
+        case 107: // MSP_COMP_GPS：distanceToHome(u16 m) directionToHome(u16°) update(u8)
+            guard p.count >= 4,
+                  let dist = MspParser.u16(p, 0)
+            else { return false }
+            state.distanceToHome = Double(dist)
+            return true
+
         default:
-            // 107 MSP_COMP_GPS 等暂不映射（距离 D 由 App 用首帧经纬度当返航点自己算）
             return false
         }
     }
