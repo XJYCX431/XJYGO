@@ -624,7 +624,7 @@ final class MapCompassBadge: UIView {
         backgroundColor = .clear
         isOpaque = false
         contentMode = .redraw
-        isUserInteractionEnabled = false
+        isUserInteractionEnabled = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 

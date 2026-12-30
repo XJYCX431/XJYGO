@@ -372,8 +372,11 @@ final class FlyViewController: UIViewController {
 
         // 地图上叠 4 个控件（照截图）：左上航向圆标 / 右上定位 / 左下放大+ / 右下图层
         mapCompass.isHidden = false
+        mapCompass.isUserInteractionEnabled = true
+        // 点左上角指南针：小地图 ↔ 姿态球切换
+        let compassTap = UITapGestureRecognizer(target: self, action: #selector(toggleMiniModeTapped))
+        mapCompass.addGestureRecognizer(compassTap)
         view.addSubview(mapCompass)
-        mapCompass.isUserInteractionEnabled = false
 
         mapLocateBtn.setImage(AssetLoader.image("ic_locate"), for: .normal)
         mapLocateBtn.imageView?.contentMode = .scaleAspectFit
@@ -389,18 +392,24 @@ final class FlyViewController: UIViewController {
         view.addSubview(mapLayersBtn)
 
         view.addSubview(mapScaleView)
-        mapOverlays = [mapCompass, mapLocateBtn, mapZoomBtn, mapLayersBtn, mapScaleView] as [UIView]
+        mapOverlays = [mapLocateBtn, mapZoomBtn, mapLayersBtn, mapScaleView] as [UIView]
 
         ball.backgroundColor = UIColor(white: 0.10, alpha: 0.85)
         ball.layer.cornerRadius = 1.5
         ball.clipsToBounds = true
         ball.isHidden = true
         view.addSubview(ball)
+        // 姿态球盖在小地图上面，但左上角指南针要留在最上层可点击（点它切回小地图）
+        view.bringSubviewToFront(mapCompass)
 
-        // 长按小地图：切到姿态球 / 切回小地图（截图主界面上没有「姿态球」小胶囊，所以收成手势）
+        // 长按小地图：切到姿态球 / 切回小地图
         let miniLP = UILongPressGestureRecognizer(target: self, action: #selector(toggleMiniMode(_:)))
         miniLP.minimumPressDuration = 0.65
         miniMap.addGestureRecognizer(miniLP)
+
+        // 姿态球上也可以点一下切回小地图（除了点左上角指南针）
+        let ballTap = UITapGestureRecognizer(target: self, action: #selector(toggleMiniModeTapped))
+        ball.addGestureRecognizer(ballTap)
 
         // 底部遥测（截图字体自绘）：第一行 D / H，第二行 H.S / V.S，第三列 人物+A 气压高度
         for l in [dCap, hCap, hsCap, vsCap] {
@@ -728,6 +737,8 @@ final class FlyViewController: UIViewController {
         let showMini = !mapExpanded && !hudHidden
         miniMap.isHidden = !(showMini && miniMode == 0)
         ball.isHidden = !(showMini && miniMode == 1)
+        // 指南针两种模式都保留在左上角，点它即可在小地图/姿态球之间切换
+        mapCompass.isHidden = !showMini
         for v in mapOverlays {
             v.isHidden = !(showMini && miniMode == 0)
         }
@@ -1301,9 +1312,14 @@ final class FlyViewController: UIViewController {
     /// 长按小地图切换「姿态球 / 小地图」
     @objc private func toggleMiniMode(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began else { return }
+        toggleMiniModeTapped()
+    }
+
+    /// 点左上角指南针（或姿态球）切换：小地图 ↔ 姿态球
+    @objc private func toggleMiniModeTapped() {
         miniMode = miniMode == 0 ? 1 : 0
         SoundFX.shared.click()
-        flashToast(miniMode == 0 ? "小地图" : "姿态球（长按小地图可切回）")
+        flashToast(miniMode == 0 ? "小地图" : "姿态球（点左上角指南针可切回）")
         view.setNeedsLayout()
     }
 
