@@ -17,7 +17,8 @@ XJY 创新工作室自研无人机地面站的 iOS 端（配套 NAZE/F1 飞控 +
 >
 > 2026-12-28（最新一轮）：
 > - **FYD 图传模块没有内存卡卡槽** → 不再读相机 SD 卡目录（FTP 图库已删除）；主界面「快门」= 把当前图传画面**截图**存进手机相册（`UIImageWriteToSavedPhotosAlbum`，首次会弹相册写入权限），
->   「图库」= 直接读**手机相册**（`Photos` 框架，`NSPhotoLibraryUsageDescription`）；删掉「拍照/录像」切换与 FYD 拍照/录像指令。
+>   「图库」= 直接读**手机相册**（`Photos` 框架，`NSPhotoLibraryUsageDescription`）。
+> - **2026-12-30 恢复录像**：右上圆形箭头相机图标改回「拍照 / 录像」模式切换；录像模式按快门 = 向 FYD 发开始/停止录像指令（HN + CTP）+ 手机本地把图传帧编码成 MP4 并存入手机相册（`LocalVideoRecorder`，AVAssetWriter + Photos）；「切换前后镜头（FYD）」移到顶栏 `•••` 菜单。
 > - **删除设置里所有相机相关项**：整个「相机」分页（分辨率/录像/语音对讲/切镜头/拍照）、图传页的「图传指令（切高清/标清/语音对讲）」、电池页的「相机回报电量」。
 > - **删除 UDP / TCP / 中继选项**：遥测固定只走蓝牙 BLE，“手机 WiFi 只连图传、蓝牙只收遥测”；`TelemetryReceiver` 里的 UDP/TCP 代码与 `Prefs.telemetryMode` 已删。
 

@@ -90,8 +90,12 @@ final class FlyViewController: UIViewController {
     // MARK: - 右侧滑杆 / 快门 / 设置
     private let zoomRail = ZoomRailControl(frame: .zero)
     private let camSwitchBtn = UIButton(type: .custom)
+    private let shootModeLabel = makeLabel("拍照", size: 8.5, weight: .bold)
     private let shutterBtn = UIButton(type: .custom)
     private let shutterInner = UIView()
+    private let recorder = LocalVideoRecorder()
+    /// 0 = 拍照（快门截图存相册），1 = 录像（快门开始/停止，FYD 指令 + 手机本地 MP4 存相册）
+    private var shootMode = 0
     private let adjBtn = UIButton(type: .custom)
     private let galleryBtn = UIButton(type: .custom)
 
@@ -354,7 +358,7 @@ final class FlyViewController: UIViewController {
         }
         view.addSubview(zoomRail)
 
-        // 切镜头：素材本身是灰的，断开时再压暗到截图灰；有图传时变白
+        // 这个圆形箭头相机图标改成「拍照/录像」模式切换（恢复被吞掉的录像入口）；切前后镜头挪到 ••• 菜单
         camSwitchBtn.setImage(AssetLoader.templateImage("ic_cam_switch"), for: .normal)
         camSwitchBtn.tintColor = .white
         camSwitchBtn.imageView?.contentMode = .scaleAspectFit
@@ -362,8 +366,15 @@ final class FlyViewController: UIViewController {
         camSwitchBtn.layer.shadowOpacity = 0.45
         camSwitchBtn.layer.shadowRadius = 3
         camSwitchBtn.layer.shadowOffset = CGSize(width: 0, height: 1)
-        camSwitchBtn.addTarget(self, action: #selector(cameraSwitchTapped), for: .touchUpInside)
+        camSwitchBtn.addTarget(self, action: #selector(shootModeTapped), for: .touchUpInside)
         view.addSubview(camSwitchBtn)
+
+        shootModeLabel.text = "拍照"
+        shootModeLabel.textAlignment = .center
+        shootModeLabel.textColor = .white
+        shootModeLabel.isUserInteractionEnabled = false
+        addLabelShadow(shootModeLabel)
+        view.addSubview(shootModeLabel)
 
         // 快门 = 把当前画面「截图」存进手机相册（图库也是读手机相册）；断开时环+盘都是灰色 #ACACAC
         shutterBtn.layer.borderColor = UIColor(white: 0.675, alpha: 1).cgColor
@@ -689,6 +700,9 @@ final class FlyViewController: UIViewController {
         let camCY = midY - 61.6 * s
         camSwitchBtn.frame = CGRect(x: camCX - camS / 2, y: camCY - camS / 2, width: camS, height: camS)
         camSwitchBtn.contentEdgeInsets = UIEdgeInsets(top: 3 * s, left: 3 * s, bottom: 3 * s, right: 3 * s)
+        shootModeLabel.font = UIFont.systemFont(ofSize: max(6, 8.5 * s), weight: .bold)
+        shootModeLabel.frame = CGRect(x: camCX - 24 * s, y: camSwitchBtn.frame.maxY - 2 * s,
+                                      width: 48 * s, height: 11 * s)
 
         // 设置：素材 80×66 图形偏左，按可见中心 (634, 253.25) 反推按钮框中心 (636, 255.5)
         let adjS = 43 * s
@@ -706,10 +720,21 @@ final class FlyViewController: UIViewController {
     }
 
     private func layoutShutterInner() {
-        let side = shutterBtn.bounds.width * (38.0 / 49.0)
         let b = shutterBtn.bounds
-        shutterInner.frame = CGRect(x: (b.width - side) / 2, y: (b.height - side) / 2, width: side, height: side)
-        shutterInner.layer.cornerRadius = side / 2
+        guard b.width > 1 else { return }
+        if shootMode == 1 {
+            // 录像：红色圆角方块（和旧版一致）
+            let side = b.width * 0.40
+            shutterInner.frame = CGRect(x: (b.width - side) / 2, y: (b.height - side) / 2,
+                                        width: side, height: side)
+            shutterInner.layer.cornerRadius = side * 0.22
+        } else {
+            // 拍照：白色圆盘
+            let side = b.width * (38.0 / 49.0)
+            shutterInner.frame = CGRect(x: (b.width - side) / 2, y: (b.height - side) / 2,
+                                        width: side, height: side)
+            shutterInner.layer.cornerRadius = side / 2
+        }
     }
 
     private func layoutBottom(w: CGFloat, h: CGFloat, safeBottom: CGFloat, safeL: CGFloat, safeR: CGFloat,
@@ -775,7 +800,7 @@ final class FlyViewController: UIViewController {
         topBar.isHidden = hudHidden
         topShade.isHidden = hudHidden
 
-        for v in [takeoffBtn, rthBtn, zoomRail, camSwitchBtn, shutterBtn, adjBtn, galleryBtn] {
+        for v in [takeoffBtn, rthBtn, zoomRail, camSwitchBtn, shootModeLabel, shutterBtn, adjBtn, galleryBtn] {
             v.isHidden = hideForMap
         }
         for v in camViews {
@@ -801,14 +826,31 @@ final class FlyViewController: UIViewController {
         fullMap.isHidden = !mapExpanded
     }
 
-    /// 快门/切镜头/图库的「有图传=白，没图传=截图同款灰」
+    /// 快门/模式/图库的配色：「有图传=白，没图传=截图同款灰」；录像模式/录像中用红色标记
     private func updateCameraChrome() {
         let live = video.frame != nil
-        camSwitchBtn.tintColor = live ? .white : UIColor(white: 0.671, alpha: 1)
-        let shutterColor = live ? UIColor.white : UIColor(white: 0.675, alpha: 1)
-        shutterBtn.layer.borderColor = shutterColor.cgColor
-        shutterInner.backgroundColor = shutterColor
+        let gray = UIColor(white: 0.675, alpha: 1)
+        let recording = shootMode == 1 && (fyd.recording || recorder.isRecording)
+
+        if shootMode == 1 {
+            shootModeLabel.text = recording ? "录像中" : "录像"
+            let active = live ? (recording ? Theme.red : UIColor.white) : gray
+            camSwitchBtn.tintColor = active
+            shootModeLabel.textColor = active
+            shutterBtn.layer.borderColor = active.cgColor
+            shutterInner.backgroundColor = live ? (recording ? Theme.red : Theme.red.withAlphaComponent(0.85)) : gray
+        } else {
+            shootModeLabel.text = "拍照"
+            camSwitchBtn.tintColor = live ? .white : gray
+            shootModeLabel.textColor = live ? .white : gray
+            shooterColorApply(live ? .white : gray)
+        }
         galleryBtn.tintColor = live ? .white : UIColor(white: 0.745, alpha: 1)
+    }
+
+    private func shooterColorApply(_ color: UIColor) {
+        shutterBtn.layer.borderColor = color.cgColor
+        shutterInner.backgroundColor = color
     }
 
     // MARK: - 连接
@@ -860,6 +902,12 @@ final class FlyViewController: UIViewController {
     }
 
     private func disconnectAll() {
+        if fyd.recording { fyd.toggleRecording() }
+        if recorder.isRecording {
+            recorder.stop { [weak self] _, msg in
+                self?.flashToast(msg)
+            }
+        }
         telemetry.stop()
         video.stop()
         fyd.stop()
@@ -921,6 +969,11 @@ final class FlyViewController: UIViewController {
                 guard let self = self else { return }
                 self.applyTelemetry(self.telemetry.telemetry)
             }
+            .store(in: &bag)
+
+        fyd.$recording
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateCameraChrome() }
             .store(in: &bag)
     }
 
@@ -1135,6 +1188,7 @@ final class FlyViewController: UIViewController {
     private func applyFrame(_ img: UIImage?) {
         latestFrame = img
         if let i = img {
+            if recorder.isRecording { recorder.append(frame: i) }
             videoView.image = zoomed(i, zoom: zoom)
         } else {
             videoView.image = nil
@@ -1300,6 +1354,9 @@ final class FlyViewController: UIViewController {
         sheet.addAction(UIAlertAction(title: "实时预览（全屏）", style: .default, handler: { [weak self] _ in
             self?.openLivePreview()
         }))
+        sheet.addAction(UIAlertAction(title: "切换前后镜头（FYD）", style: .default, handler: { [weak self] _ in
+            self?.cameraSwitchTapped()
+        }))
         sheet.addAction(UIAlertAction(title: "飞机状态", style: .default, handler: { [weak self] _ in
             self?.openStatusDetail()
         }))
@@ -1352,9 +1409,31 @@ final class FlyViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// 快门 = 截图：把当前显示的那一帧图传（含数码变焦裁切）存进手机相册。
-    /// FYD 图传模块没有内存卡卡槽，相机侧没有可存照片的地方，也不发拍照指令。
+    /// 圆形箭头相机图标：切换 拍照 / 录像 模式（录像中禁止切换，先按快门停止）
+    @objc private func shootModeTapped() {
+        SoundFX.shared.click()
+        if fyd.recording || recorder.isRecording {
+            flashToast("正在录像：先按快门停止录像，再切换模式")
+            return
+        }
+        shootMode = shootMode == 0 ? 1 : 0
+        layoutShutterInner()
+        updateCameraChrome()
+        if shootMode == 0 {
+            flashToast("已切到拍照模式（按快门截图存手机相册）")
+        } else {
+            flashToast("已切到录像模式（按快门开始/停止录像）")
+        }
+    }
+
+    /// 快门：
+    /// - 拍照模式 = 把当前显示的那一帧图传（含数码变焦裁切）截图存进手机相册
+    /// - 录像模式 = 开始/停止：同时向 FYD 发记录像指令 + 手机本地录 MP4 存相册（模块没 SD 卡，本地录一份才存得住）
     @objc private func shutterTapped() {
+        if shootMode == 1 {
+            shutterTappedInVideoMode()
+            return
+        }
         guard let f = latestFrame else {
             SoundFX.shared.click()
             flashToast("还没有图传画面，无法截图")
@@ -1366,6 +1445,40 @@ final class FlyViewController: UIViewController {
         // 回调 selector 必须是系统写死的 image:didFinishSavingWithError:contextInfo:（方法名就叫 image）
         UIImageWriteToSavedPhotosAlbum(img, self,
             #selector(image(_:didFinishSavingWithError:contextInfo:)), nil)
+    }
+
+    private func shutterTappedInVideoMode() {
+        let isOn = fyd.recording || recorder.isRecording
+        if isOn {
+            // 停止：FYD 停止录像指令 + 本地 MP4 收尾存相册
+            if fyd.recording { fyd.toggleRecording() }
+            SoundFX.shared.click()
+            if recorder.isRecording {
+                flashToast("正在保存录像到手机相册…")
+                recorder.stop { [weak self] ok, msg in
+                    self?.flashToast(msg)
+                    self?.updateCameraChrome()
+                }
+            } else {
+                flashToast("录像已停止")
+            }
+            updateCameraChrome()
+        } else {
+            guard let f = latestFrame else {
+                SoundFX.shared.click()
+                flashToast("还没有图传画面，无法录像")
+                return
+            }
+            let started = recorder.start(firstFrame: f)
+            SoundFX.shared.click()
+            if started {
+                fyd.toggleRecording()
+                flashToast("录像中…（按快门停止）")
+            } else {
+                flashToast("开始录像失败：本地编码器不可用")
+            }
+            updateCameraChrome()
+        }
     }
 
     /// UIImageWriteToSavedPhotosAlbum 的回调（系统首次会自动弹「允许添加照片到相册」）
