@@ -50,6 +50,15 @@ final class FydControl: ObservableObject {
         }
     }
 
+    /// 幂等启动：已经在运行时（例如主界面已经连上图传）不重启操作通道，避免打断图传画面。
+    func startIfNeeded(host: String) {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            if self.running { return }
+            self.startLocked(host: host)
+        }
+    }
+
     func stop() {
         queue.async { [weak self] in
             self?.stopLocked()

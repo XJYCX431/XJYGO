@@ -1256,6 +1256,9 @@ final class FlyViewController: UIViewController {
     @objc private func openMoreMenu() {
         SoundFX.shared.click()
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "实时预览（全屏）", style: .default, handler: { [weak self] _ in
+            self?.openLivePreview()
+        }))
         sheet.addAction(UIAlertAction(title: "飞机状态", style: .default, handler: { [weak self] _ in
             self?.openStatusDetail()
         }))
@@ -1350,6 +1353,17 @@ final class FlyViewController: UIViewController {
         }
         vc.modalPresentationStyle = .fullScreen
         present(vc, animated: true, completion: nil)
+    }
+
+    /// 供任意实例直接调用：弹出全屏实时预览（FYD 图传画面）
+    @objc func openLivePreview() {
+        SoundFX.shared.click()
+        LivePreviewViewController.present(from: self)
+    }
+
+    /// 生成一个可直接塞进 UIWindow 实例的实时预览控制器
+    static func livePreviewInstance() -> LivePreviewViewController {
+        return LivePreviewViewController()
     }
 
     @objc private func openStatusDetail() {

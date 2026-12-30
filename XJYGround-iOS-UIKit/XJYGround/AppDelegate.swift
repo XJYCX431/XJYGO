@@ -11,12 +11,42 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         SoundFX.shared.enabled = Prefs.shared.soundOn
 
+        let args = ProcessInfo.processInfo.arguments
+        let root: UIViewController = args.contains("-livePreview") ? LivePreviewViewController() : FlyViewController()
+
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = .black
-        w.rootViewController = FlyViewController()
+        w.rootViewController = root
         w.makeKeyAndVisible()
         window = w
+
+        // 冷启动被 URL Scheme 拉起：xjyground://preview
+        if let url = launchOptions?[.url] as? URL {
+            DispatchQueue.main.async { [weak self] in
+                _ = self?.handle(url)
+            }
+        }
         return true
+    }
+
+    /// 外部实例/快捷指令直接拉起实时预览：xjyground://preview
+    func application(_ app: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        return handle(url)
+    }
+
+    @discardableResult
+    private func handle(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "xjyground" else { return false }
+        let route = (url.host ?? "").lowercased()
+        let path = url.path.lowercased()
+        if route == "preview" || path == "/preview" {
+            if let host = window?.rootViewController {
+                LivePreviewViewController.present(from: host)
+            }
+            return true
+        }
+        return false
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {

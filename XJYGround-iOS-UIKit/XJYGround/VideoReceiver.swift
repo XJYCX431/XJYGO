@@ -53,6 +53,16 @@ final class VideoReceiver: ObservableObject {
         }
     }
 
+    /// 幂等启动：已经在监听（例如主界面已经开过图传）时不再重复重建 UDP 端口，
+    /// 供独立实时预览页/外部实例直接调用。
+    func startIfNeeded() {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            if self.running && (self.hnFd >= 0 || self.jlFd >= 0) { return }
+            self.startLocked()
+        }
+    }
+
     func stop() {
         queue.async { [weak self] in
             self?.stopLocked()
