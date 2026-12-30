@@ -314,26 +314,31 @@ final class BitrateChartView: UIView {
     }
 }
 
-// MARK: - DJI Fly 风格：顶栏斜切状态牌
+// MARK: - DJI Fly 风格：顶栏斜切渐变状态牌
 
-/// 顶栏左侧的斜切状态牌（左边斜切、右边竖直的平行四边形，灰白渐变底 + 白色粗体字）
-/// 只显示真实遥测状态：设备未连接 / 未定位 / 可以起飞 / 飞行中
+/// 顶栏左侧状态牌（照 DJI Fly 相机页截图）：
+/// 左边斜切（顶边比底边多斜出 slant 像素）的横向渐变：左侧灰白半透明 → 向右渐隐到全透明，
+/// 高度撑满整条顶栏；文字白色粗体靠左。
+/// 点它看飞机状态详情。渐变铺得比文字宽很多（和截图一致），但只有文字所在区域响应点击。
 final class SlantStatusControl: UIControl {
 
-    var font: UIFont = Theme.text(15, .bold) {
-        didSet { titleLbl.font = font }
+    var font: UIFont = UIFont.systemFont(ofSize: 15, weight: .medium) {
+        didSet { titleLbl.font = font; setNeedsLayout() }
     }
     var text: String { return titleLbl.text ?? "" }
 
     private let grad = CAGradientLayer()
     private let maskShape = CAShapeLayer()
     private let titleLbl = UILabel()
-    private let slant: CGFloat = 15
+    private let slant: CGFloat = 10          // 以 667 宽基准：顶边比底边向右斜 10pt
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        grad.colors = [UIColor(white: 0.60, alpha: 0.97).cgColor,
-                       UIColor(white: 0.32, alpha: 0.97).cgColor]
+        backgroundColor = .clear
+        grad.colors = [UIColor(white: 1, alpha: 0.47).cgColor,
+                       UIColor(white: 1, alpha: 0.17).cgColor,
+                       UIColor(white: 1, alpha: 0.0).cgColor]
+        grad.locations = [0.0, 0.42, 1.0]
         grad.startPoint = CGPoint(x: 0, y: 0.5)
         grad.endPoint = CGPoint(x: 1, y: 0.5)
         layer.addSublayer(grad)
@@ -353,12 +358,24 @@ final class SlantStatusControl: UIControl {
     func set(_ t: String, color: UIColor = .white) {
         titleLbl.text = t
         titleLbl.textColor = color
+        setNeedsLayout()
     }
 
-    /// 按当前文字算这块斜切牌需要的宽度
+    /// 按当前文字算这块斜切牌需要的宽度（兼容旧调用）
     var intrinsicWidth: CGFloat {
         let w = ((titleLbl.text ?? "") as NSString).size(withAttributes: [.font: font]).width
-        return ceil(w) + slant + 24
+        return ceil(w) + 110
+    }
+
+    /// 只有文字这一段可点（渐变后半段全透明，不抢右侧图标区的点击）
+    private var hitMaxX: CGFloat {
+        let w = ((titleLbl.text ?? "") as NSString).size(withAttributes: [.font: font]).width
+        return titleLbl.frame.minX + ceil(w) + 16
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard point.x <= hitMaxX else { return nil }
+        return super.hitTest(point, with: event)
     }
 
     override func layoutSubviews() {
@@ -373,13 +390,15 @@ final class SlantStatusControl: UIControl {
         p.close()
         maskShape.frame = CGRect(origin: .zero, size: b.size)
         maskShape.path = p.cgPath
-        titleLbl.frame = CGRect(x: slant + 7, y: 0, width: b.width - slant - 14, height: b.height)
+        let lh = min(b.height, ceil(font.lineHeight) + 2)
+        titleLbl.frame = CGRect(x: slant + 8.5, y: (b.height - lh) / 2, width: b.width - slant - 16, height: lh)
     }
 }
 
 // MARK: - DJI Fly 风格：右侧竖排数码变焦滑杆
 
-/// 白色小点刻度 + 蓝色圆点手柄；拖动时连续变焦（1X~4X），松手吸附到 1X / 2X / 4X。
+/// 照截图重画：一根竖排刻度梯 —— 顶/底各一个小空心圆，中间是一排水平白短杠，
+/// 蓝色圆点手柄（#23A4FA）。拖动连续变焦（1X~4X），松手吸附到 1X / 2X / 4X。
 /// 只做「软件中心裁切」，不改相机（FYD 没有变焦指令，见 FYD图传协议分析.md 第 149 行）。
 final class ZoomRailControl: UIControl {
 
@@ -392,13 +411,13 @@ final class ZoomRailControl: UIControl {
     /// 松手吸附后回调
     var onCommit: ((CGFloat) -> Void)?
 
-    private let padTop: CGFloat = 14
-    private let padBottom: CGFloat = 14
+    private var padTB: CGFloat { return bounds.height * 0.05 }   // 上下留白：空心圆圆心在 padTB 处（160pt 高时=8）
     private var dragging = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        isOpaque = false
         contentMode = .redraw
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
     }
@@ -409,15 +428,15 @@ final class ZoomRailControl: UIControl {
     private var hi: CGFloat { return stops.last ?? 4 }
 
     private func yFor(_ v: CGFloat) -> CGFloat {
-        let top = padTop
-        let bottom = bounds.height - padBottom
+        let top = padTB
+        let bottom = bounds.height - padTB
         let t = hi > lo ? min(1, max(0, (v - lo) / (hi - lo))) : 0
         return bottom - t * (bottom - top)
     }
 
     private func valueFor(y: CGFloat) -> CGFloat {
-        let top = padTop
-        let bottom = bounds.height - padBottom
+        let top = padTB
+        let bottom = bounds.height - padTB
         guard bottom > top else { return lo }
         let t = min(1, max(0, (bottom - y) / (bottom - top)))
         return lo + t * (hi - lo)
@@ -446,51 +465,364 @@ final class ZoomRailControl: UIControl {
         }
     }
 
-    private func isStop(_ y: CGFloat) -> Bool {
-        for s in stops {
-            if abs(yFor(s) - y) < 1.6 { return true }
-        }
-        return false
-    }
-
-    private func zoomText(_ v: CGFloat) -> String {
-        if abs(v - round(v)) < 0.06 { return "\(Int(round(v)))X" }
-        return String(format: "%.1fX", v)
-    }
-
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let cx = bounds.midX
-        let top = padTop
-        let bottom = bounds.height - padBottom
-        guard bottom > top else { return }
+        let topC = padTB
+        let botC = bounds.height - padTB
+        guard botC > topC + 4 else { return }
+        let unit = max(0.7, bounds.width / 30)      // 随控件尺寸微调线宽
 
-        // 刻度：沿竖线排的小白点（1X / 2X / 4X 三处更大更亮）
-        let n = 23
+        // 刻度短横杠：顶圆下方 ~ 底圆上方之间均布 13 根
+        let tickW: CGFloat = 5.2 * unit
+        let tickH: CGFloat = 1.7 * unit
+        let first = topC + (botC - topC) * 0.075
+        let last = botC - (botC - topC) * 0.09
+        let n = 13
+        ctx.setFillColor(UIColor.white.withAlphaComponent(0.92).cgColor)
         for i in 0..<n {
-            let y = bottom - (bottom - top) * CGFloat(i) / CGFloat(n - 1)
-            let big = isStop(y)
-            let r: CGFloat = big ? 2.5 : 1.5
-            let a: CGFloat = big ? 0.95 : 0.5
-            ctx.setFillColor(UIColor.white.withAlphaComponent(a).cgColor)
-            ctx.fillEllipse(in: CGRect(x: cx - r, y: y - r, width: r * 2, height: r * 2))
+            let y = first + (last - first) * CGFloat(i) / CGFloat(n - 1)
+            let r = CGRect(x: cx - tickW / 2, y: y - tickH / 2, width: tickW, height: tickH)
+            ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: tickH / 2).cgPath)
+            ctx.fillPath()
+        }
+
+        // 顶部 / 底部空心小圆
+        let rr: CGFloat = 3.1 * unit
+        ctx.setStrokeColor(UIColor.white.cgColor)
+        ctx.setLineWidth(1.55 * unit)
+        for cy in [topC, botC] {
+            ctx.strokeEllipse(in: CGRect(x: cx - rr, y: cy - rr, width: rr * 2, height: rr * 2))
         }
 
         // 蓝色圆点手柄
         let hy = yFor(value)
-        let hr: CGFloat = dragging ? 8.5 : 7
-        ctx.setFillColor(UIColor(red: 0.16, green: 0.66, blue: 1.0, alpha: 0.26).cgColor)
-        ctx.fillEllipse(in: CGRect(x: cx - hr - 4, y: hy - hr - 4, width: (hr + 4) * 2, height: (hr + 4) * 2))
-        ctx.setFillColor(UIColor(red: 0.16, green: 0.66, blue: 1.0, alpha: 1.0).cgColor)
+        let hr: CGFloat = 5.4 * unit
+        let knob = UIColor(red: 35.0 / 255.0, green: 164.0 / 255.0, blue: 250.0 / 255.0, alpha: 1.0)
+        ctx.setFillColor(knob.cgColor)
         ctx.fillEllipse(in: CGRect(x: cx - hr, y: hy - hr, width: hr * 2, height: hr * 2))
+    }
+}
 
-        // 当前倍数：画在手柄左边
-        let txt = zoomText(value)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: Theme.mono(9, .semibold),
-            .foregroundColor: UIColor.white.withAlphaComponent(0.92),
+// MARK: - 底部遥测专用「N/A」字体（照截图的几何空心感：N + 细斜杠 + 无横杠 Λ 形 A）
+
+/// 有真实值时画普通无衬线数字/单位；没有值时画截图同款特殊造型的「N/A」。
+final class NAValueView: UIView {
+
+    /// nil / 空串 / "N/A" → 画特殊造型 N/A；其余 → 画普通文字
+    var value: String? = nil {
+        didSet { if value != oldValue { setNeedsDisplay() } }
+    }
+    var textColor: UIColor = .white
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 2, h > 2 else { return }
+
+        let shown = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !shown.isEmpty && shown.uppercased() != "N/A" {
+            let font = UIFont.systemFont(ofSize: h * 0.72, weight: .regular)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: textColor
+            ]
+            let size = (shown as NSString).size(withAttributes: attrs)
+            var fs = font
+            if size.width > w {
+                let scaled = h * 0.72 * max(0.4, w / size.width)
+                fs = UIFont.systemFont(ofSize: scaled, weight: .regular)
+            }
+            let a2: [NSAttributedString.Key: Any] = [.font: fs, .foregroundColor: textColor]
+            let s2 = (shown as NSString).size(withAttributes: a2)
+            (shown as NSString).draw(at: CGPoint(x: 0, y: (h - s2.height) / 2), withAttributes: a2)
+            return
+        }
+
+        // 画截图同款拉宽几何 N/A：主高 H（不含 / 的下伸 0.10H），总宽 3.52H
+        // 结构（按截图像素比例）：N 宽 1.33H，斜杠细线，A 是无横杠的 Λ，斜杠略低于基线
+        let H = h / 1.10
+        let topY: CGFloat = 0
+        let baseY = H
+        let sw = H * 0.20
+        let nW = H * 1.33
+        let aApexX = H * 2.78
+        let aLeftX = H * 2.12
+        let aRightX = H * 3.42
+
+        ctx.saveGState()
+        ctx.setStrokeColor(textColor.cgColor)
+        ctx.setLineCap(.butt)
+        ctx.setLineJoin(.miter)
+        ctx.setMiterLimit(8)
+
+        // N：左竖 + 斜线 + 右竖
+        ctx.setLineWidth(sw)
+        ctx.move(to: CGPoint(x: sw * 0.5, y: baseY))
+        ctx.addLine(to: CGPoint(x: sw * 0.5, y: topY))
+        ctx.addLine(to: CGPoint(x: nW - sw * 0.5, y: baseY))
+        ctx.addLine(to: CGPoint(x: nW - sw * 0.5, y: topY))
+        ctx.strokePath()
+
+        // 细斜杠 /
+        ctx.setLineWidth(sw * 0.65)
+        ctx.move(to: CGPoint(x: H * 1.45, y: baseY + H * 0.10))
+        ctx.addLine(to: CGPoint(x: H * 2.02, y: topY))
+        ctx.strokePath()
+
+        // A：没有横杠的 Λ
+        ctx.setLineWidth(sw)
+        ctx.move(to: CGPoint(x: aLeftX, y: baseY))
+        ctx.addLine(to: CGPoint(x: aApexX, y: topY + sw * 0.12))
+        ctx.addLine(to: CGPoint(x: aRightX, y: baseY))
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+}
+
+// MARK: - 顶栏右上角 •••（三个等距实心圆点，照截图）
+
+final class MoreDotsButton: UIButton {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let cy = bounds.midY
+        let mid = bounds.midX
+        let r: CGFloat = bounds.height * 0.085
+        let gap: CGFloat = bounds.height * 0.30
+        ctx.setFillColor(UIColor.white.cgColor)
+        for i in -1...1 {
+            let cx = mid + CGFloat(i) * gap
+            ctx.fillEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+        }
+    }
+}
+
+// MARK: - 小地图左上角航向圆标（白圈 + 绿/蓝双色箭头）
+
+final class MapCompassBadge: UIView {
+    var heading: Double = 0 { didSet { setNeedsDisplay() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+        isUserInteractionEnabled = false
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let b = bounds
+        let r = min(b.width, b.height) / 2 - 0.8
+        let c = CGPoint(x: b.midX, y: b.midY)
+        // 底：深色半透明圆 + 白描边
+        ctx.setFillColor(UIColor(white: 0.06, alpha: 0.78).cgColor)
+        ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.92).cgColor)
+        ctx.setLineWidth(max(1, r * 0.11))
+        ctx.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+
+        // 箭头：上半绿色、下半蓝色（随 heading 旋转）
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y)
+        ctx.rotate(by: CGFloat(heading * .pi / 180.0))
+        let ah = r * 0.82
+        let aw = r * 0.44
+        // 上半（绿）
+        let top = CGMutablePath()
+        top.move(to: CGPoint(x: 0, y: -ah))
+        top.addLine(to: CGPoint(x: aw, y: -ah * 0.05))
+        top.addLine(to: CGPoint(x: -aw, y: -ah * 0.05))
+        top.closeSubpath()
+        ctx.addPath(top)
+        ctx.setFillColor(UIColor(red: 0.22, green: 0.85, blue: 0.45, alpha: 1).cgColor)
+        ctx.fillPath()
+        // 下半（蓝）
+        let bot = CGMutablePath()
+        bot.move(to: CGPoint(x: 0, y: ah))
+        bot.addLine(to: CGPoint(x: aw, y: -ah * 0.05))
+        bot.addLine(to: CGPoint(x: -aw, y: -ah * 0.05))
+        bot.closeSubpath()
+        ctx.addPath(bot)
+        ctx.setFillColor(UIColor(red: 0.19, green: 0.62, blue: 0.98, alpha: 1).cgColor)
+        ctx.fillPath()
+        // 中心白点
+        let dr = r * 0.16
+        ctx.setFillColor(UIColor.white.cgColor)
+        ctx.fillEllipse(in: CGRect(x: -dr, y: -dr, width: dr * 2, height: dr * 2))
+        ctx.restoreGState()
+    }
+}
+
+// MARK: - 小地图左下角放大镜 + 按钮（自绘，照截图白线图标 + 深色圆角底）
+
+final class MapZoomButton: UIButton {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let b = bounds
+        let r = min(b.width, b.height) * 0.16
+        ctx.setFillColor(UIColor(white: 0.05, alpha: 0.62).cgColor)
+        ctx.addPath(UIBezierPath(roundedRect: b.insetBy(dx: 0.5, dy: 0.5), cornerRadius: b.width * 0.14).cgPath)
+        ctx.fillPath()
+
+        let s = min(b.width, b.height)
+        let lensR = s * 0.24
+        let lc = CGPoint(x: b.midX - s * 0.04, y: b.midY - s * 0.04)
+        ctx.setStrokeColor(UIColor.white.cgColor)
+        ctx.setLineWidth(max(1.2, s * 0.075))
+        ctx.setLineCap(.round)
+        ctx.strokeEllipse(in: CGRect(x: lc.x - lensR, y: lc.y - lensR, width: lensR * 2, height: lensR * 2))
+        // 手柄
+        let hStart = CGPoint(x: lc.x + lensR * 0.72, y: lc.y + lensR * 0.72)
+        let hEnd = CGPoint(x: lc.x + lensR * 1.65, y: lc.y + lensR * 1.65)
+        ctx.move(to: hStart)
+        ctx.addLine(to: hEnd)
+        ctx.strokePath()
+        // 加号
+        let p = lensR * 0.52
+        ctx.setLineWidth(max(1.1, s * 0.065))
+        ctx.move(to: CGPoint(x: lc.x - p, y: lc.y))
+        ctx.addLine(to: CGPoint(x: lc.x + p, y: lc.y))
+        ctx.move(to: CGPoint(x: lc.x, y: lc.y - p))
+        ctx.addLine(to: CGPoint(x: lc.x, y: lc.y + p))
+        ctx.strokePath()
+    }
+}
+
+// MARK: - 小地图底部比例尺（黑括号 + 白色「xxx m / km」）
+
+final class MapScaleView: UIView {
+    private var text: String = ""
+    private var bracketW: CGFloat = 30
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isUserInteractionEnabled = false
+        contentMode = .redraw
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// BingMapUIView：zoom 级下每点对应米数 = 40075017 * cos(lat) / (128 * 2^zoom)
+    func update(zoom: Int, lat: Double, maxWidth: CGFloat) {
+        let latR = lat * Double.pi / 180.0
+        let mPerPt = 40075017.0 * cos(latR) / (128.0 * pow(2.0, Double(zoom)))
+        let target = Double(maxWidth) * 0.55 * mPerPt       // 目标括号代表约 55% 宽度
+        // 取 1 / 2 / 5 × 10^n 里最接近的“好看数”
+        let exp = floor(log10(max(1, target)))
+        let base = pow(10.0, exp)
+        let candidates = [1.0 * base, 2.0 * base, 5.0 * base]
+        var best = candidates[0]
+        for c in candidates where abs(c - target) < abs(best - target) { best = c }
+        let widthPt = CGFloat(best / mPerPt)
+        bracketW = max(18, min(maxWidth - 4, widthPt))
+        if best >= 1000 {
+            let km = best / 1000.0
+            text = (km == floor(km)) ? "\(Int(km))km" : String(format: "%.1fkm", km)
+        } else {
+            text = "\(Int(best))m"
+        }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let b = bounds
+        let bw = bracketW
+        let bx = (b.width - bw) / 2
+        let by = b.height - 5
+        // 括号
+        ctx.setStrokeColor(UIColor.black.cgColor)
+        ctx.setLineWidth(2.2)
+        ctx.move(to: CGPoint(x: bx, y: by - 5))
+        ctx.addLine(to: CGPoint(x: bx, y: by))
+        ctx.addLine(to: CGPoint(x: bx + bw, y: by))
+        ctx.addLine(to: CGPoint(x: bx + bw, y: by - 5))
+        ctx.strokePath()
+        // 文字（黑描边 + 白字，压在卫星图上也能看清）
+        let font = UIFont.systemFont(ofSize: max(9, b.height * 0.56), weight: .semibold)
+        let attrsShadow: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.black.withAlphaComponent(0.75)
         ]
-        let ts = (txt as NSString).size(withAttributes: attrs)
-        (txt as NSString).draw(at: CGPoint(x: cx - hr - 6 - ts.width, y: hy - ts.height / 2), withAttributes: attrs)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white
+        ]
+        let ts = (text as NSString).size(withAttributes: attrs)
+        let tp = CGPoint(x: b.midX - ts.width / 2, y: by - 6 - ts.height)
+        (text as NSString).draw(at: CGPoint(x: tp.x + 1, y: tp.y + 1), withAttributes: attrsShadow)
+        (text as NSString).draw(at: tp, withAttributes: attrs)
+    }
+}
+
+// MARK: - 相机条里的 SD 卡小图标（白底黑字线条，照截图）
+
+final class SDCardGlyphView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let b = bounds
+        let card = CGRect(x: 0.5, y: b.height * 0.10, width: b.width - 1, height: b.height * 0.80)
+        ctx.setFillColor(UIColor(white: 0.82, alpha: 1).cgColor)
+        ctx.addPath(UIBezierPath(roundedRect: card, cornerRadius: 1).cgPath)
+        ctx.fillPath()
+        // 右上切角
+        ctx.setFillColor(UIColor.black.cgColor)
+        let notch = CGMutablePath()
+        notch.move(to: CGPoint(x: card.maxX - 2.0, y: card.minY))
+        notch.addLine(to: CGPoint(x: card.maxX, y: card.minY))
+        notch.addLine(to: CGPoint(x: card.maxX, y: card.minY + 2.0))
+        notch.closeSubpath()
+        ctx.addPath(notch)
+        ctx.fillPath()
+        // 左侧黑字「SD」
+        let font = UIFont.systemFont(ofSize: max(4, b.height * 0.52), weight: .heavy)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+        let ts = ("SD" as NSString).size(withAttributes: attrs)
+        ("SD" as NSString).draw(at: CGPoint(x: card.minX + 1.2, y: card.midY - ts.height / 2), withAttributes: attrs)
+        // 右侧三条小横线（照截图 SD 卡图标的触点）
+        ctx.setStrokeColor(UIColor.black.withAlphaComponent(0.9).cgColor)
+        ctx.setLineWidth(1)
+        let lx0 = card.maxX - 4.2
+        let lx1 = card.maxX - 1.4
+        for i in 0..<3 {
+            let y = card.minY + 2.0 + CGFloat(i) * (card.height - 3.5) / 2.0
+            ctx.move(to: CGPoint(x: lx0, y: y))
+            ctx.addLine(to: CGPoint(x: lx1, y: y))
+        }
+        ctx.strokePath()
     }
 }

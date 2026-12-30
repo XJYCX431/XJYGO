@@ -1,18 +1,18 @@
 import UIKit
 import Combine
 
-/// 主界面（按 DJI Fly 相机页布局重画，全部是真实数据/真实指令）：
+/// 主界面（按最新 DJI Fly 相机页截图 667×375pt「设备未连接」状态 1:1 复刻布局；全部是真实数据/真实指令）：
 ///
-///  顶栏：XJY（不是 DJI）| 斜切状态牌（设备未连接 / 未定位 / 可以起飞 / 飞行中）
-///        | 模式 N/A · GPS 信号条 · 遥控链路信号条 · HD 图传信号条 · 电量 N/A（绿色占位）
-///        | •••（飞机状态 / 设置 / 图库 / 断开连接）
-///  左侧：自动起飞（ARM + TAKEOFF 3m）· 自动返航（MAVLink RTL），点一下弹确认框再发
-///  右侧：竖排数码变焦滑杆（1X/2X/4X 软件裁切）· 切换前后镜头（FYD 指令）· 快门（= 截图存相册）· 设置
-///  左下：小地图（可切姿态球，点开全屏）
-///  底部：D 距离 · H.S 水平速度 · H 高度 · V.S 垂直速度 · A 气压高度（没连接一律显示 N/A）
-///  右下：图库（手机相册）
+///  顶栏（36pt 纯黑）：XJY 标志（绝不是 DJI）| 左斜切灰白渐变状态牌（设备未连接 / 未定位 / 可以起飞 / 飞行中）
+///        | 右侧：模式 N/A · GPS 信号条 · 视觉图标 · 遥控链路信号条 · HD 信号条 · 电量绿色 N/A · 竖分隔线 · ••• 三个圆点
+///  相机参数条：ISO / SHUTTER / EV / WB 与 SD / CAPACITY 两排黑底小条，全部 N/A 占位（FYD 不回报这些参数）+ AE 框
+///  左侧：自动起飞（ARM + TAKEOFF 3m）· 自动返航（RTL），白色原图图标，点一下先弹确认框再发
+///  右侧：竖排变焦滑杆（1X/2X/4X 软件裁切，无文字纯刻度+蓝点）· 切换前后镜头（FYD 指令）· 快门（= 截图存相册，断开灰）· 设置
+///  左下：16:9 小地图（160×90pt，实时 Bing 瓦片），叠航向圆标/定位/放大+/图层/比例尺；长按地图可切姿态球，点开全屏
+///  底部：D 距离 · H.S 水平速度 · H 高度 · V.S 垂直速度 · 人物+A 气压高度（自绘截图同款几何 N/A，没连接一律 N/A）
+///  右下：图库（手机相册，断开灰）
 ///
-/// 两条链路固定分工：手机 WiFi 连图传（只做自研 FYD），手机蓝牙连 ESP32 收遥测（只走 BLE）。
+/// 两条链路固定分工：手机 WiFi 连图传（只做自研 FYD），手机蓝牙连 ESP32 收遥测（只走 BLE MSP/MAVLink）。
 final class FlyViewController: UIViewController {
 
     private let telemetry = TelemetryReceiver.shared
@@ -25,12 +25,18 @@ final class FlyViewController: UIViewController {
     /// 图传（FYD）地址：手机连图传热点后的网关，默认 192.168.1.1
     private var fydHost = "192.168.1.1"
 
+    // 设计基准（截图 1334×750 px @2x → 667×375 pt）
+    private let refW: CGFloat = 667
+    private let refH: CGFloat = 375
+
+    // MARK: - 背景（未连接时按截图的竖向灰黑渐变；有图传时被画面盖住）
+    private let bgView = UIView()
+    private let bgGrad = CAGradientLayer()
+
     // MARK: - 视频层
     private let fullMap = BingMapUIView(frame: .zero)
     private let videoView = UIImageView()
     private let videoBorder = UIView()
-    private let placeholderLabel = makeLabel("设备未连接\n手机 WiFi 连相机热点（FYD 图传）· 蓝牙自动连 ESP32-FC-TELEM 收遥测",
-                                            size: 13, color: UIColor.white.withAlphaComponent(0.5))
 
     // MARK: - 顶栏
     private let topShade = UIView()
@@ -39,22 +45,43 @@ final class FlyViewController: UIViewController {
     private let logoLabel = makeLabel("XJY", size: 20, weight: .heavy)
     private let statusPill = SlantStatusControl(frame: .zero)
     private let modeIcon = UIImageView()
-    private let modeLabel = makeLabel("N/A", size: 12, weight: .semibold)
+    private let modeLabel = makeLabel("N/A", size: 12, weight: .medium)
     private let gpsIcon = UIImageView()
     private let gpsBars = UIImageView()
+    private let visualIcon = UIImageView()
     private let rcIcon = UIImageView()
     private let rcBars = UIImageView()
     private let hdIcon = UIImageView()
     private let hdBars = UIImageView()
     private let battIcon = UIImageView()
-    private let battLabel = makeLabel("N/A", size: 12, weight: .bold, mono: true)
-    private let moreBtn = UIButton(type: .custom)
+    private let battLabel = makeLabel("N/A", size: 12, weight: .semibold, mono: true)
+    private let topDivider = UIView()
+    private let moreBtn = MoreDotsButton(frame: .zero)
 
-    // 顶栏图标组在当前屏幕宽度下是否放得下（竖屏窄了会逐个省掉）
+    // 顶栏图标组在当前屏幕宽度下是否放得下（竖屏/窄屏会逐个省掉）
     private var fitMode = true
     private var fitGPS = true
+    private var fitVisual = true
     private var fitRC = true
     private var fitHD = true
+
+    // MARK: - 相机参数条（ISO / SHUTTER / EV / WB / SD / CAPACITY / AE）
+    private let camLeftBox = UIView()
+    private let camRightBox = UIView()
+    private let isoCap = makeLabel("ISO", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
+    private let shutterCap = makeLabel("SHUTTER", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
+    private let evCap = makeLabel("EV", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
+    private let wbCap = makeLabel("WB", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
+    private let capacityCap = makeLabel("CAPACITY", size: 7, weight: .regular, color: UIColor.white.withAlphaComponent(0.76))
+    private let sdGlyph = SDCardGlyphView(frame: .zero)
+    private let isoVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let shutterVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let evVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let wbVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let capacityVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let sdVal = makeLabel("N/A", size: 12.5, weight: .semibold)
+    private let aeBtn = UIButton(type: .custom)
+    private var camViews: [UIView] = []
 
     // MARK: - 左侧指令按钮
     private let takeoffBtn = UIButton(type: .custom)
@@ -71,18 +98,25 @@ final class FlyViewController: UIViewController {
     // MARK: - 底部：小地图 / 姿态球 / 遥测大字
     private let miniMap = BingMapUIView(frame: .zero)
     private let ball = AttitudeBallUIView(frame: .zero)
-    private let miniToggleBtn = UIButton(type: .custom)
-    private let dCap = makeLabel("D", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.62))
-    private let dVal = makeLabel("N/A", size: 27, weight: .ultraLight)
-    private let hsCap = makeLabel("H.S", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.62))
-    private let hsVal = makeLabel("N/A", size: 16, weight: .light)
-    private let hCap = makeLabel("H", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.62))
-    private let hVal = makeLabel("N/A", size: 27, weight: .ultraLight)
-    private let vsCap = makeLabel("V.S", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.62))
-    private let vsVal = makeLabel("N/A", size: 16, weight: .light)
-    private let aCap = makeLabel("A", size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.62))
-    private let aVal = makeLabel("N/A", size: 16, weight: .light)
-    private var metricViews: [UILabel] = []
+    private let mapCompass = MapCompassBadge(frame: .zero)
+    private let mapLocateBtn = UIButton(type: .custom)
+    private let mapZoomBtn = MapZoomButton(frame: .zero)
+    private let mapLayersBtn = UIButton(type: .custom)
+    private let mapScaleView = MapScaleView(frame: .zero)
+    private var mapOverlays: [UIView] = []
+    private let dCap = makeLabel("D", size: 10.5, weight: .medium, color: UIColor(white: 0.72, alpha: 1))
+    private let hCap = makeLabel("H", size: 10.5, weight: .medium, color: UIColor(white: 0.72, alpha: 1))
+    private let hsCap = makeLabel("H.S", size: 10.5, weight: .medium, color: UIColor(white: 0.72, alpha: 1))
+    private let vsCap = makeLabel("V.S", size: 10.5, weight: .medium, color: UIColor(white: 0.72, alpha: 1))
+    private let dVal = NAValueView(frame: .zero)
+    private let hVal = NAValueView(frame: .zero)
+    private let hsVal = NAValueView(frame: .zero)
+    private let vsVal = NAValueView(frame: .zero)
+    private let aVal = NAValueView(frame: .zero)
+    private let aPersonIcon = UIImageView()
+    private var metricViews: [UIView] = []
+    private var hideAColumn = false
+    private var mapStyle = "h"          // h 混合 / r 道路 / a 卫星
 
     // MARK: - 全屏地图
     private let mapCollapseBtn = UIButton(type: .custom)
@@ -96,7 +130,7 @@ final class FlyViewController: UIViewController {
     private var homeCoord: (Double, Double)?
     private var track: [(Double, Double)] = []
     private var lastTrack: (Double, Double)?
-    private var miniMode = 0          // 0 = 小地图，1 = 姿态球
+    private var miniMode = 0          // 0 = 小地图，1 = 姿态球（长按小地图切换）
     private var zoom: CGFloat = 1     // 数码变焦（软件中心裁切）
     private var latestFrame: UIImage?
     private var hudHidden = false
@@ -111,6 +145,7 @@ final class FlyViewController: UIViewController {
 
         setupVideoAndMap()
         setupTopBar()
+        setupCameraStrip()
         setupLeftRail()
         setupRightRail()
         setupBottom()
@@ -118,6 +153,7 @@ final class FlyViewController: UIViewController {
         bindData()
         startConnections()
         startTimer()
+        updateCameraChrome()
 
         NotificationCenter.default.addObserver(self, selector: #selector(onForeground),
                                                name: UIApplication.willEnterForegroundNotification,
@@ -134,7 +170,7 @@ final class FlyViewController: UIViewController {
 
     // MARK: - 搭建
 
-    private func addLabelShadow(_ l: UILabel) {
+    private func addLabelShadow(_ l: UIView) {
         l.layer.shadowColor = UIColor.black.cgColor
         l.layer.shadowOpacity = 0.85
         l.layer.shadowRadius = 2
@@ -142,6 +178,20 @@ final class FlyViewController: UIViewController {
     }
 
     private func setupVideoAndMap() {
+        // 最底：未连接时的竖向灰黑渐变底（和截图一致：上 #090909 → 下 ~#4E4E4E，最底部略暗）
+        bgView.backgroundColor = .black
+        bgView.isUserInteractionEnabled = false
+        bgGrad.colors = [UIColor(white: 0.035, alpha: 1).cgColor,
+                         UIColor(white: 0.14, alpha: 1).cgColor,
+                         UIColor(white: 0.255, alpha: 1).cgColor,
+                         UIColor(white: 0.305, alpha: 1).cgColor,
+                         UIColor(white: 0.255, alpha: 1).cgColor]
+        bgGrad.locations = [0.0, 0.25, 0.55, 0.88, 1.0]
+        bgGrad.startPoint = CGPoint(x: 0.5, y: 0)
+        bgGrad.endPoint = CGPoint(x: 0.5, y: 1)
+        bgView.layer.addSublayer(bgGrad)
+        view.addSubview(bgView)
+
         // 全屏地图在最底层；展开时图传缩成小窗浮在它上面
         fullMap.isHidden = true
         fullMap.backgroundColor = .black
@@ -149,7 +199,7 @@ final class FlyViewController: UIViewController {
 
         videoView.contentMode = .scaleAspectFill
         videoView.clipsToBounds = true
-        videoView.backgroundColor = .black
+        videoView.backgroundColor = .clear     // 没画面时透出灰黑渐变底
         videoView.isUserInteractionEnabled = true
         view.addSubview(videoView)
 
@@ -164,21 +214,20 @@ final class FlyViewController: UIViewController {
         videoView.addGestureRecognizer(lp)
         let tap = UITapGestureRecognizer(target: self, action: #selector(videoTapped))
         videoView.addGestureRecognizer(tap)
-
-        view.addSubview(placeholderLabel)
     }
 
     private func setupTopBar() {
-        // 顶栏下方渐隐黑色遮罩（让白字在亮画面上也看得清）
+        // 顶栏下方渐隐黑色遮罩（有图传画面时让白字看得清；未连接时基本看不出来）
         topShade.isUserInteractionEnabled = false
-        topShadeGrad.colors = [UIColor.black.withAlphaComponent(0.88).cgColor,
-                               UIColor.black.withAlphaComponent(0.45).cgColor,
+        topShadeGrad.colors = [UIColor.black.withAlphaComponent(0.42).cgColor,
+                               UIColor.black.withAlphaComponent(0.16).cgColor,
                                UIColor.black.withAlphaComponent(0.0).cgColor]
-        topShadeGrad.locations = [0.0, 0.62, 1.0]
+        topShadeGrad.locations = [0.0, 0.55, 1.0]
         topShade.layer.addSublayer(topShadeGrad)
         view.addSubview(topShade)
 
-        topBar.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        // 顶栏：截图里是 36pt 纯黑（#000）
+        topBar.backgroundColor = .black
         view.addSubview(topBar)
 
         // 左上角：XJY 标志（注意：是 XJY，不是 DJI）
@@ -186,18 +235,19 @@ final class FlyViewController: UIViewController {
         logoLabel.textAlignment = .left
         topBar.addSubview(logoLabel)
 
-        // 斜切状态牌（点它看飞机状态详情）
+        // 左斜切渐变状态牌（通向右边的淡出渐变；点文字看飞机状态详情）
         statusPill.addTarget(self, action: #selector(openStatusDetail), for: .touchUpInside)
         topBar.addSubview(statusPill)
 
         // 右上角图标组
-        for iv in [modeIcon, gpsIcon, rcIcon, hdIcon, battIcon] {
+        for iv in [modeIcon, gpsIcon, visualIcon, rcIcon, hdIcon, battIcon] {
             iv.contentMode = .scaleAspectFit
             iv.tintColor = .white
             topBar.addSubview(iv)
         }
         modeIcon.image = AssetLoader.templateImage("fpv_topbar_mode_nor")
         gpsIcon.image = AssetLoader.templateImage("fpv_topbar_gps_nor")
+        visualIcon.image = AssetLoader.templateImage("fpv_topbar_visual_nor")
         rcIcon.image = AssetLoader.templateImage("fpv_topbar_remote_nor")
         hdIcon.image = AssetLoader.templateImage("fpv_topbar_hd_nor")
         battIcon.image = AssetLoader.templateImage("fpv_topbar_battery_nor")
@@ -206,37 +256,74 @@ final class FlyViewController: UIViewController {
         for bv in [gpsBars, rcBars, hdBars] {
             bv.contentMode = .scaleAspectFit
             bv.image = AssetLoader.templateImage("fpv_topbar_signal_level_0")
-            bv.tintColor = UIColor.white.withAlphaComponent(0.35)
+            bv.tintColor = UIColor.white.withAlphaComponent(0.14)
             topBar.addSubview(bv)
         }
 
         modeLabel.textColor = .white
         modeLabel.textAlignment = .left
         modeLabel.adjustsFontSizeToFitWidth = true
-        modeLabel.minimumScaleFactor = 0.7
+        modeLabel.minimumScaleFactor = 0.55
         topBar.addSubview(modeLabel)
 
         battLabel.textColor = Theme.green
-        battLabel.textAlignment = .right
+        battLabel.textAlignment = .left
         topBar.addSubview(battLabel)
 
-        moreBtn.setTitle("•••", for: .normal)
-        moreBtn.setTitleColor(.white, for: .normal)
-        moreBtn.titleLabel?.font = Theme.text(15, .bold)
+        topDivider.backgroundColor = UIColor.white.withAlphaComponent(0.22)
+        topDivider.isUserInteractionEnabled = false
+        topBar.addSubview(topDivider)
+
         moreBtn.addTarget(self, action: #selector(openMoreMenu), for: .touchUpInside)
         topBar.addSubview(moreBtn)
     }
 
+    private func setupCameraStrip() {
+        for box in [camLeftBox, camRightBox] {
+            box.backgroundColor = UIColor(white: 0.02, alpha: 0.96)
+            box.layer.cornerRadius = 1
+            view.addSubview(box)
+        }
+        for l in [isoCap, shutterCap, evCap, wbCap, capacityCap] {
+            l.textAlignment = .left
+            l.adjustsFontSizeToFitWidth = true
+            l.minimumScaleFactor = 0.6
+            l.numberOfLines = 1
+            view.addSubview(l)
+        }
+        for v in [isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal] {
+            v.textColor = .white
+            v.textAlignment = .left
+            v.adjustsFontSizeToFitWidth = true
+            v.minimumScaleFactor = 0.7
+            view.addSubview(v)
+        }
+        view.addSubview(sdGlyph)
+
+        // AE 框：直接用素材 ae_box.png（黑底白字开锁 + AE 的成品图）；FYD 协议没有曝光锁定指令，点了只说明
+        aeBtn.setImage(AssetLoader.image("ae_box"), for: .normal)
+        aeBtn.imageView?.contentMode = .scaleToFill
+        aeBtn.backgroundColor = .black
+        aeBtn.layer.borderWidth = 0.6
+        aeBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.22).cgColor
+        aeBtn.layer.cornerRadius = 1.5
+        aeBtn.clipsToBounds = true
+        aeBtn.addTarget(self, action: #selector(aeTapped), for: .touchUpInside)
+        view.addSubview(aeBtn)
+
+        camViews = [camLeftBox, camRightBox, isoCap, shutterCap, evCap, wbCap, capacityCap,
+                    sdGlyph, isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal, aeBtn] as [UIView]
+    }
+
     private func setupLeftRail() {
-        // 按键只放图标（ic_takeoff / ic_rth），白色 + 阴影，和截图左列一致
+        // 按键只放图标（ic_takeoff / ic_rth），白色原图 + 阴影，和截图左列一致
         for (btn, name, action) in [(takeoffBtn, "ic_takeoff", #selector(takeoffTapped)),
                                     (rthBtn, "ic_rth", #selector(rthTapped))] {
             btn.setImage(AssetLoader.templateImage(name), for: .normal)
             btn.tintColor = .white
             btn.imageView?.contentMode = .scaleAspectFit
-            btn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
             btn.layer.shadowColor = UIColor.black.cgColor
-            btn.layer.shadowOpacity = 0.7
+            btn.layer.shadowOpacity = 0.55
             btn.layer.shadowRadius = 3
             btn.layer.shadowOffset = CGSize(width: 0, height: 1)
             btn.addTarget(self, action: action, for: .touchUpInside)
@@ -263,44 +350,41 @@ final class FlyViewController: UIViewController {
         }
         view.addSubview(zoomRail)
 
+        // 切镜头：素材本身是灰的，断开时再压暗到截图灰；有图传时变白
         camSwitchBtn.setImage(AssetLoader.templateImage("ic_cam_switch"), for: .normal)
         camSwitchBtn.tintColor = .white
         camSwitchBtn.imageView?.contentMode = .scaleAspectFit
-        camSwitchBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
         camSwitchBtn.layer.shadowColor = UIColor.black.cgColor
-        camSwitchBtn.layer.shadowOpacity = 0.7
+        camSwitchBtn.layer.shadowOpacity = 0.45
         camSwitchBtn.layer.shadowRadius = 3
         camSwitchBtn.layer.shadowOffset = CGSize(width: 0, height: 1)
         camSwitchBtn.addTarget(self, action: #selector(cameraSwitchTapped), for: .touchUpInside)
         view.addSubview(camSwitchBtn)
 
-        // 快门 = 把当前画面「截图」存进手机相册（图库也是读手机相册）
-        shutterBtn.layer.borderWidth = 3
-        shutterBtn.layer.borderColor = UIColor.white.cgColor
-        shutterBtn.backgroundColor = UIColor.black.withAlphaComponent(0.12)
+        // 快门 = 把当前画面「截图」存进手机相册（图库也是读手机相册）；断开时环+盘都是灰色 #ACACAC
+        shutterBtn.layer.borderColor = UIColor(white: 0.675, alpha: 1).cgColor
+        shutterBtn.backgroundColor = .clear
         shutterBtn.addTarget(self, action: #selector(shutterTapped), for: .touchUpInside)
         shutterInner.isUserInteractionEnabled = false
-        shutterInner.backgroundColor = .white
+        shutterInner.backgroundColor = UIColor(white: 0.675, alpha: 1)
         shutterBtn.addSubview(shutterInner)
         view.addSubview(shutterBtn)
 
         adjBtn.setImage(AssetLoader.templateImage("ic_adj"), for: .normal)
         adjBtn.tintColor = .white
         adjBtn.imageView?.contentMode = .scaleAspectFit
-        adjBtn.contentEdgeInsets = UIEdgeInsets(top: 7, left: 7, bottom: 7, right: 7)
         adjBtn.layer.shadowColor = UIColor.black.cgColor
-        adjBtn.layer.shadowOpacity = 0.7
+        adjBtn.layer.shadowOpacity = 0.45
         adjBtn.layer.shadowRadius = 3
         adjBtn.layer.shadowOffset = CGSize(width: 0, height: 1)
         adjBtn.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
         view.addSubview(adjBtn)
 
         galleryBtn.setImage(AssetLoader.templateImage("ic_fullscreen_bottombar_playback"), for: .normal)
-        galleryBtn.tintColor = .white
+        galleryBtn.tintColor = UIColor(white: 0.745, alpha: 1)
         galleryBtn.imageView?.contentMode = .scaleAspectFit
-        galleryBtn.contentEdgeInsets = UIEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
         galleryBtn.layer.shadowColor = UIColor.black.cgColor
-        galleryBtn.layer.shadowOpacity = 0.7
+        galleryBtn.layer.shadowOpacity = 0.45
         galleryBtn.layer.shadowRadius = 3
         galleryBtn.layer.shadowOffset = CGSize(width: 0, height: 1)
         galleryBtn.addTarget(self, action: #selector(openGallery), for: .touchUpInside)
@@ -318,39 +402,67 @@ final class FlyViewController: UIViewController {
     }
 
     private func setupBottom() {
+        // 小地图：截图里 160×90pt（16:9）贴左下，圆角很小、无明显边框
         miniMap.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
-        miniMap.layer.cornerRadius = 4
+        miniMap.layer.cornerRadius = 1.5
         miniMap.clipsToBounds = true
-        miniMap.layer.borderWidth = 1
-        miniMap.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
         miniMap.onSingleTap = { [weak self] in self?.openFullMap() }
+        miniMap.onZoomChanged = { [weak self] _ in self?.refreshMapScale() }
         view.addSubview(miniMap)
 
+        // 地图上叠 4 个控件（照截图）：左上航向圆标 / 右上定位 / 左下放大+ / 右下图层
+        mapCompass.isHidden = false
+        view.addSubview(mapCompass)
+        mapCompass.isUserInteractionEnabled = false
+
+        mapLocateBtn.setImage(AssetLoader.image("ic_locate"), for: .normal)
+        mapLocateBtn.imageView?.contentMode = .scaleAspectFit
+        mapLocateBtn.addTarget(self, action: #selector(locateTapped), for: .touchUpInside)
+        view.addSubview(mapLocateBtn)
+
+        mapZoomBtn.addTarget(self, action: #selector(mapZoomTapped), for: .touchUpInside)
+        view.addSubview(mapZoomBtn)
+
+        mapLayersBtn.setImage(AssetLoader.image("ic_layers"), for: .normal)
+        mapLayersBtn.imageView?.contentMode = .scaleAspectFit
+        mapLayersBtn.addTarget(self, action: #selector(mapLayersTapped), for: .touchUpInside)
+        view.addSubview(mapLayersBtn)
+
+        view.addSubview(mapScaleView)
+        mapOverlays = [mapCompass, mapLocateBtn, mapZoomBtn, mapLayersBtn, mapScaleView] as [UIView]
+
         ball.backgroundColor = UIColor(white: 0.10, alpha: 0.85)
-        ball.layer.cornerRadius = 4
+        ball.layer.cornerRadius = 1.5
         ball.clipsToBounds = true
         ball.isHidden = true
         view.addSubview(ball)
 
-        miniToggleBtn.setTitle("姿态球", for: .normal)
-        miniToggleBtn.setTitleColor(.white, for: .normal)
-        miniToggleBtn.titleLabel?.font = Theme.text(10, .semibold)
-        miniToggleBtn.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        miniToggleBtn.layer.cornerRadius = 11
-        miniToggleBtn.layer.borderWidth = 0.5
-        miniToggleBtn.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
-        miniToggleBtn.addTarget(self, action: #selector(toggleMiniMode), for: .touchUpInside)
-        view.addSubview(miniToggleBtn)
+        // 长按小地图：切到姿态球 / 切回小地图（截图主界面上没有「姿态球」小胶囊，所以收成手势）
+        let miniLP = UILongPressGestureRecognizer(target: self, action: #selector(toggleMiniMode(_:)))
+        miniLP.minimumPressDuration = 0.65
+        miniMap.addGestureRecognizer(miniLP)
 
-        metricViews = [dCap, dVal, hsCap, hsVal, hCap, hVal, vsCap, vsVal, aCap, aVal]
-        for l in metricViews {
+        // 底部遥测（截图字体自绘）：第一行 D / H，第二行 H.S / V.S，第三列 人物+A 气压高度
+        for l in [dCap, hCap, hsCap, vsCap] {
             l.adjustsFontSizeToFitWidth = true
-            l.minimumScaleFactor = 0.55
+            l.minimumScaleFactor = 0.6
             l.numberOfLines = 1
-            l.lineBreakMode = .byClipping
+            l.textColor = UIColor(white: 0.72, alpha: 1)
             addLabelShadow(l)
             view.addSubview(l)
         }
+        for v in [dVal, hVal, hsVal, vsVal, aVal] {
+            v.textColor = .white
+            addLabelShadow(v)
+            view.addSubview(v)
+        }
+        aPersonIcon.image = AssetLoader.image("ic_time")
+        aPersonIcon.contentMode = .scaleAspectFit
+        aPersonIcon.alpha = 0.92
+        addLabelShadow(aPersonIcon)
+        view.addSubview(aPersonIcon)
+
+        metricViews = [dCap, hCap, hsCap, vsCap, dVal, hVal, hsVal, vsVal, aVal, aPersonIcon] as [UIView]
     }
 
     private func setupToast() {
@@ -371,105 +483,123 @@ final class FlyViewController: UIViewController {
         view.addSubview(toastLabel)
     }
 
-    // MARK: - 布局
+    // MARK: - 布局（以 667×375pt 截图为基准等比缩放，四边按安全区锚定）
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let w = view.bounds.width
         let h = view.bounds.height
-        let safeTop = view.safeAreaInsets.top
-        let safeBottom = view.safeAreaInsets.bottom
-        let safeL = view.safeAreaInsets.left
-        let safeR = view.safeAreaInsets.right
-        let compact = w < 520
+        let insets = view.safeAreaInsets
+        let safeTop = insets.top
+        let safeBottom = insets.bottom
+        let safeL = insets.left
+        let safeR = insets.right
+        let landscape = w >= h
+        // 横屏 16:9 正好 1:1（667×375 → 1334×750）；更宽的刘海屏按高度缩放；竖屏按宽度缩放并留一点余量
+        let s: CGFloat = landscape ? min(h / refH, w / refW) : min(w / refW * 1.45, h / refH)
+        let barH = 36 * s
 
+        bgView.frame = view.bounds
+        bgGrad.frame = bgView.bounds
         fullMap.frame = view.bounds
         flashView.frame = view.bounds
 
-        let barH: CGFloat = compact ? 40 : 44
-        layoutTopBar(w: w, safeTop: safeTop, safeL: safeL, safeR: safeR, barH: barH, compact: compact)
-        layoutVideoAndMap(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, barH: barH)
-        layoutLeftRail(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, safeL: safeL, compact: compact)
-        layoutRightRail(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, safeR: safeR, compact: compact)
-        layoutBottom(w: w, h: h, safeBottom: safeBottom, safeL: safeL, safeR: safeR, compact: compact)
-        placeholderLabel.frame = CGRect(x: 20, y: h / 2 - 30, width: w - 40, height: 60)
-        placeholderLabel.textAlignment = .center
-        placeholderLabel.numberOfLines = 2
+        layoutTopBar(w: w, h: h, safeTop: safeTop, safeL: safeL, safeR: safeR, s: s, barH: barH)
+        layoutVideoAndMap(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, barH: barH, s: s)
+        layoutCameraStrip(w: w, safeTop: safeTop, safeL: safeL, s: s, barH: barH)
+        layoutLeftRail(w: w, h: h, safeL: safeL, s: s)
+        layoutRightRail(w: w, h: h, safeBottom: safeBottom, safeR: safeR, s: s)
+        layoutBottom(w: w, h: h, safeBottom: safeBottom, safeL: safeL, safeR: safeR, s: s)
         applyHudVisibility()
+        refreshMapScale()
     }
 
-    private func layoutTopBar(w: CGFloat, safeTop: CGFloat, safeL: CGFloat, safeR: CGFloat,
-                              barH: CGFloat, compact: Bool) {
-        topBar.frame = CGRect(x: 0, y: 0, width: w, height: safeTop + barH)
-        topShade.frame = CGRect(x: 0, y: 0, width: w, height: safeTop + barH + (compact ? 34 : 46))
+    private func layoutTopBar(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeL: CGFloat, safeR: CGFloat,
+                              s: CGFloat, barH: CGFloat) {
+        let totalBarH = safeTop + barH
+        topBar.frame = CGRect(x: 0, y: 0, width: w, height: totalBarH)
+        topShade.frame = CGRect(x: 0, y: totalBarH - 1, width: w, height: 34 * s)
         topShadeGrad.frame = topShade.bounds
 
-        let cy = safeTop + barH / 2
+        let cy = safeTop + 18.25 * s
 
-        // ---- 左侧：XJY 标志 + 斜切状态牌 ----
-        logoLabel.frame = CGRect(x: safeL + 12, y: safeTop, width: compact ? 40 : 48, height: barH)
+        // ---- 左上：XJY 标志 ----
+        logoLabel.font = UIFont.systemFont(ofSize: 17 * s, weight: .heavy)
+        logoLabel.frame = CGRect(x: safeL + 22 * s, y: safeTop, width: 38 * s, height: barH)
 
-        statusPill.font = Theme.text(compact ? 12 : 15, .bold)
-        let pillH: CGFloat = compact ? 26 : 30
-        let maxPillW = max(60, w * 0.30)
-        let pillW = min(maxPillW, max(64, statusPill.intrinsicWidth))
-        statusPill.frame = CGRect(x: logoLabel.frame.maxX + 4, y: cy - pillH / 2, width: pillW, height: pillH)
-        let leftLimit = statusPill.frame.maxX + 6
+        // ---- 斜切渐变状态牌：x=60 → 400（渐变淡出到透明），高撑满顶栏 ----
+        statusPill.font = UIFont.systemFont(ofSize: 14.5 * s, weight: .semibold)
+        statusPill.frame = CGRect(x: safeL + 60 * s, y: safeTop, width: 340 * s, height: barH)
+        // 状态牌渐变会延伸到右侧图标下方（截图就是这样），文字自身约在 x=60..150，用文字宽度判断碰撞
+        let statusTextW = ((statusPill.text) as NSString).size(withAttributes: [.font: statusPill.font]).width
+        let leftLimit = safeL + 60 * s + 18.5 * s + statusTextW + 10 * s
 
-        // ---- 右侧：从右往左排（••• / 电量 / HD / 遥控 / GPS / 模式），放不下就依次省掉 ----
-        var rx = w - safeR - 4
-        let moreW: CGFloat = compact ? 34 : 40
-        moreBtn.frame = CGRect(x: rx - moreW, y: safeTop, width: moreW, height: barH)
-        rx -= moreW
+        // 右锚定坐标换算（design x → view x）
+        func RX(_ v: CGFloat) -> CGFloat { return w - safeR - (refW - v) * s }
 
-        let battSize: CGFloat = compact ? 21 : 24
-        battLabel.sizeToFit()
-        let battW: CGFloat = max(compact ? 30 : 38, min(52, battLabel.bounds.width + 4))
-        battLabel.frame = CGRect(x: rx - battW, y: safeTop, width: battW, height: barH)
-        rx -= battW + 2
-        battIcon.frame = CGRect(x: rx - battSize, y: cy - battSize / 2, width: battSize, height: battSize)
-        rx -= battSize + (compact ? 4 : 8)
+        // ---- 最右：••• 三个圆点 ----
+        let dotsS = 30 * s
+        moreBtn.frame = CGRect(x: RX(634.25) - dotsS / 2, y: cy - dotsS / 2, width: dotsS, height: dotsS)
 
-        let gapAfter: CGFloat = compact ? 6 : 9
-        let barW: CGFloat = compact ? 15 : 18
-        let barHh: CGFloat = 12
-        let iconS: CGFloat = compact ? 20 : 22
+        // 竖分隔线（x=602，贯穿 36pt 顶栏）
+        topDivider.frame = CGRect(x: RX(602) - 0.5 * s, y: safeTop, width: max(1, 0.9 * s), height: barH)
 
-        func placeGroup(icon: UIImageView, bars: UIImageView?, label: UILabel?, iconW: CGFloat, labelW: CGFloat) -> Bool {
-            let barsTotal = bars != nil ? (barW + 2) : 0
-            let total = iconW + barsTotal + labelW + gapAfter
-            if rx - total < leftLimit { return false }
-            rx -= gapAfter
-            if let l = label {
-                l.frame = CGRect(x: rx - labelW, y: safeTop, width: labelW, height: barH)
-                rx -= labelW + 2
-            }
+        // ---- 电量：电池图标 + 绿色 N/A（x=541..585） ----
+        let battS = 17.5 * s
+        battIcon.frame = CGRect(x: RX(548.5) - battS / 2, y: cy - battS / 2, width: battS, height: battS)
+        battLabel.font = UIFont.systemFont(ofSize: 14.5 * s, weight: .semibold)
+        battLabel.adjustsFontSizeToFitWidth = true
+        battLabel.minimumScaleFactor = 0.6
+        battLabel.frame = CGRect(x: RX(562.5), y: cy - 8 * s, width: 32 * s, height: 20 * s)
+
+        // ---- 从右往左放三组“图标+信号条”和模式组，放不下就整组省掉 ----
+        let sigS = 23 * s
+        func placeGroup(icon: UIImageView, bars: UIImageView?, iconCenterX: CGFloat, barsCenterX: CGFloat,
+                        iconSize: CGFloat, barsSize: CGFloat) -> Bool {
+            let groupLeft = RX(iconCenterX - iconSize / s / 2)
+            if groupLeft < leftLimit { return false }
+            icon.frame = CGRect(x: RX(iconCenterX) - iconSize / 2, y: cy - iconSize / 2, width: iconSize, height: iconSize)
             if let b = bars {
-                b.frame = CGRect(x: rx - barW, y: cy - barHh / 2, width: barW, height: barHh)
-                rx -= barW + 2
+                b.frame = CGRect(x: RX(barsCenterX) - barsSize / 2, y: cy + 0.3 * s - barsSize / 2,
+                                 width: barsSize, height: barsSize)
             }
-            icon.frame = CGRect(x: rx - iconW, y: cy - iconW / 2, width: iconW, height: iconW)
-            rx -= iconW
             return true
         }
 
-        // 从右到左：HD → 遥控链路 → GPS → 模式（窄屏最先省掉最左边的模式）
-        fitHD = placeGroup(icon: hdIcon, bars: hdBars, label: nil, iconW: compact ? 24 : 27, labelW: 0)
-        fitRC = placeGroup(icon: rcIcon, bars: rcBars, label: nil, iconW: iconS, labelW: 0)
-        fitGPS = placeGroup(icon: gpsIcon, bars: gpsBars, label: nil, iconW: iconS, labelW: 0)
+        // HD 组：HD 字图标 x≈494–509.5，信号条 x≈514–527
+        fitHD = placeGroup(icon: hdIcon, bars: hdBars, iconCenterX: 501.75, barsCenterX: 520.5,
+                           iconSize: 18 * s, barsSize: sigS)
+        // 遥控链路：双摇杆图标 x≈450–462.5，信号条 x≈468–481
+        fitRC = placeGroup(icon: rcIcon, bars: rcBars, iconCenterX: 456.25, barsCenterX: 474.5,
+                           iconSize: 17.5 * s, barsSize: sigS)
+        // 视觉图标（圆点+三道波）x≈417–436
+        fitVisual = placeGroup(icon: visualIcon, bars: nil, iconCenterX: 426, barsCenterX: 0,
+                               iconSize: 20 * s, barsSize: 0)
+        // GPS 卫星 x≈373.5–387.5，信号条 x≈392.5–410
+        fitGPS = placeGroup(icon: gpsIcon, bars: gpsBars, iconCenterX: 380.5, barsCenterX: 401.5,
+                            iconSize: 17.5 * s, barsSize: sigS)
 
-        modeLabel.sizeToFit()
-        let modeW = min(compact ? 34 : 44, max(26, ceil(modeLabel.bounds.width) + 2))
-        fitMode = placeGroup(icon: modeIcon, bars: nil, label: modeLabel, iconW: iconS, labelW: modeW)
+        // 模式组：无人机图标 x=318.5 起 + 「N/A」文字 x≈338..360
+        modeLabel.font = UIFont.systemFont(ofSize: 14.5 * s, weight: .medium)
+        let modeW = max(26 * s, min(34 * s, (("N/A" as NSString).size(withAttributes: [.font: modeLabel.font]).width + 6 * s)))
+        if RX(318.5) >= leftLimit {
+            fitMode = true
+            modeIcon.frame = CGRect(x: RX(318.5), y: cy - 8.75 * s, width: 17.5 * s, height: 17.5 * s)
+            modeLabel.frame = CGRect(x: RX(338), y: cy - 8 * s, width: modeW, height: 20 * s)
+        } else {
+            fitMode = false
+        }
 
-        // 放不下的组整组隐藏
-        for (v, ok) in [(hdIcon, fitHD), (hdBars, fitHD), (rcIcon, fitRC), (rcBars, fitRC),
-                        (gpsIcon, fitGPS), (gpsBars, fitGPS), (modeIcon, fitMode), (modeLabel, fitMode)] {
+        let topVis: [(UIView, Bool)] = [(hdIcon, fitHD), (hdBars, fitHD), (rcIcon, fitRC), (rcBars, fitRC),
+                                        (visualIcon, fitVisual), (gpsIcon, fitGPS), (gpsBars, fitGPS),
+                                        (modeIcon, fitMode), (modeLabel, fitMode)]
+        for (v, ok) in topVis {
             v.isHidden = !ok
         }
     }
 
-    private func layoutVideoAndMap(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat, barH: CGFloat) {
+    private func layoutVideoAndMap(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat,
+                                   barH: CGFloat, s: CGFloat) {
         let barBottom = safeTop + barH
         if mapExpanded {
             let pixelW: CGFloat = min(118, w * 0.32)
@@ -487,104 +617,152 @@ final class FlyViewController: UIViewController {
         }
     }
 
-    private func layoutLeftRail(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat,
-                                safeL: CGFloat, compact: Bool) {
-        let usableH = max(1, h - safeTop - safeBottom)
-        let side: CGFloat = compact ? 42 : 46
-        let cx = safeL + (compact ? 26 : 30)
-        let y1 = safeTop + usableH * 0.33
-        let y2 = safeTop + usableH * 0.56
-        takeoffBtn.frame = CGRect(x: cx - side / 2, y: y1 - side / 2, width: side, height: side)
-        rthBtn.frame = CGRect(x: cx - side / 2, y: y2 - side / 2, width: side, height: side)
+    private func layoutCameraStrip(w: CGFloat, safeTop: CGFloat, safeL: CGFloat, s: CGFloat, barH: CGFloat) {
+        // 截图：黑条顶 y=45pt（顶栏 36pt 下方 9pt 起），左盒 x=396..534.5，右盒 x=545..613，AE 框 623.5..657 稍高
+        let camTop = safeTop + 45 * s
+        let boxH = 30.5 * s
+        camLeftBox.frame = CGRect(x: safeL + 396 * s, y: camTop, width: 139 * s, height: boxH)
+        camRightBox.frame = CGRect(x: safeL + 545 * s, y: camTop, width: 68 * s, height: boxH)
+        aeBtn.frame = CGRect(x: safeL + 623.5 * s, y: camTop + 1 * s, width: 34 * s, height: 34 * s)
+
+        let capFont = UIFont.systemFont(ofSize: max(5, 7 * s), weight: .regular)
+        for l in [isoCap, shutterCap, evCap, wbCap, capacityCap] { l.font = capFont }
+        let capY = camTop + 2.2 * s
+        let capH = 8.5 * s
+        isoCap.frame = CGRect(x: safeL + 401.5 * s, y: capY, width: 26 * s, height: capH)
+        shutterCap.frame = CGRect(x: safeL + 433.5 * s, y: capY, width: 34 * s, height: capH)
+        evCap.frame = CGRect(x: safeL + 470.5 * s, y: capY, width: 18 * s, height: capH)
+        wbCap.frame = CGRect(x: safeL + 500.5 * s, y: capY, width: 22 * s, height: capH)
+        capacityCap.frame = CGRect(x: safeL + 578.5 * s, y: capY, width: 40 * s, height: capH)
+        sdGlyph.frame = CGRect(x: safeL + 548.5 * s, y: camTop + 4.0 * s, width: 12 * s, height: 8.0 * s)
+
+        let valFont = UIFont.systemFont(ofSize: 12.5 * s, weight: .semibold)
+        for v in [isoVal, shutterVal, evVal, wbVal, capacityVal, sdVal] { v.font = valFont }
+        let valY = camTop + 13.8 * s
+        let valH = 16 * s
+        let valW = 24 * s
+        isoVal.frame = CGRect(x: safeL + 399 * s, y: valY, width: valW, height: valH)
+        shutterVal.frame = CGRect(x: safeL + 433.5 * s, y: valY, width: valW, height: valH)
+        evVal.frame = CGRect(x: safeL + 470.5 * s, y: valY, width: valW, height: valH)
+        wbVal.frame = CGRect(x: safeL + 500.5 * s, y: valY, width: valW, height: valH)
+        sdVal.frame = CGRect(x: safeL + 548.5 * s, y: valY, width: valW, height: valH)
+        capacityVal.frame = CGRect(x: safeL + 578.5 * s, y: valY, width: valW, height: valH)
     }
 
-    private func layoutRightRail(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat,
-                                 safeR: CGFloat, compact: Bool) {
-        let usableH = max(1, h - safeTop - safeBottom)
-        let cx = w - safeR - (compact ? 28 : 40)
-        let cyS = safeTop + usableH * 0.50
+    private func layoutLeftRail(w: CGFloat, h: CGFloat, safeL: CGFloat, s: CGFloat) {
+        // 截图：起飞中心 (32.5, 118.5)、返航中心 (32.5, 207.75)，相对屏幕竖直中线 -69 / +20.25pt
+        // 素材画布 78×80 里图形只占左侧 50×49，按比例把「可见图形」对准截图坐标（见布局测量）
+        let side = 46 * s
+        let cx = safeL + 39 * s
+        let midY = h / 2
+        takeoffBtn.frame = CGRect(x: cx - side / 2, y: midY - 61.5 * s - side / 2, width: side, height: side)
+        rthBtn.frame = CGRect(x: cx - side / 2, y: midY + 26.5 * s - side / 2, width: side, height: side)
+        for b in [takeoffBtn, rthBtn] {
+            b.contentEdgeInsets = UIEdgeInsets(top: 3 * s, left: 3 * s, bottom: 3 * s, right: 3 * s)
+        }
+    }
 
-        let shutterS: CGFloat = compact ? 56 : 64
-        shutterBtn.frame = CGRect(x: cx - shutterS / 2, y: cyS - shutterS / 2, width: shutterS, height: shutterS)
-        shutterBtn.layer.cornerRadius = shutterS / 2
+    private func layoutRightRail(w: CGFloat, h: CGFloat, safeBottom: CGFloat, safeR: CGFloat, s: CGFloat) {
+        let midY = h / 2
+
+        // 快门：圆心 (634.5, 187.5)=屏幕竖直中线，外径 49pt、环线宽 2pt、内盘 38pt
+        let shutterD = 49 * s
+        let shutterX = w - safeR - (refW - 634.5) * s
+        shutterBtn.frame = CGRect(x: shutterX - shutterD / 2, y: midY - shutterD / 2, width: shutterD, height: shutterD)
+        shutterBtn.layer.cornerRadius = shutterD / 2
+        shutterBtn.layer.borderWidth = max(1.5, 2 * s)
         layoutShutterInner()
 
-        let railW: CGFloat = compact ? 44 : 50
-        let railH: CGFloat = compact ? 150 : 180
-        let railCX = cx - (compact ? 58 : 76)
-        zoomRail.frame = CGRect(x: railCX - railW / 2, y: safeTop + (compact ? 52 : 64), width: railW, height: railH)
+        // 变焦轨道：圆心 x=592.5，空心圆 y=116.5 → 260.5，整条高 144pt（控件含上下 pad 共 160pt）
+        let railW = 32 * s
+        let railH = 160 * s
+        let railCX = w - safeR - (refW - 592.5) * s
+        zoomRail.frame = CGRect(x: railCX - railW / 2, y: midY + 1 * s - railH / 2, width: railW, height: railH)
 
-        let camS: CGFloat = compact ? 38 : 42
-        camSwitchBtn.frame = CGRect(x: cx - camS / 2, y: zoomRail.frame.minY - camS / 2 + 6, width: camS, height: camS)
+        // 切镜头：素材 82×80 图形偏左上，按可见图形中心 (634.25, 121) 反推按钮框中心 (638.4, 125.9)
+        let camS = 45 * s
+        let camCX = w - safeR - (refW - 638.4) * s
+        let camCY = midY - 61.6 * s
+        camSwitchBtn.frame = CGRect(x: camCX - camS / 2, y: camCY - camS / 2, width: camS, height: camS)
+        camSwitchBtn.contentEdgeInsets = UIEdgeInsets(top: 3 * s, left: 3 * s, bottom: 3 * s, right: 3 * s)
 
-        let adjS: CGFloat = compact ? 40 : 44
-        let adjY = min(shutterBtn.frame.maxY + (compact ? 40 : 54), h - safeBottom - (compact ? 150 : 140))
-        adjBtn.frame = CGRect(x: cx - adjS / 2, y: adjY, width: adjS, height: adjS)
+        // 设置：素材 80×66 图形偏左，按可见中心 (634, 253.25) 反推按钮框中心 (636, 255.5)
+        let adjS = 43 * s
+        let adjCX = w - safeR - (refW - 638) * s
+        let adjCY = midY + 68 * s
+        adjBtn.frame = CGRect(x: adjCX - adjS / 2, y: adjCY - adjS / 2, width: adjS, height: adjS)
+        adjBtn.contentEdgeInsets = UIEdgeInsets(top: 2 * s, left: 2 * s, bottom: 2 * s, right: 2 * s)
 
-        let galS: CGFloat = compact ? 42 : 46
-        galleryBtn.frame = CGRect(x: w - safeR - galS - 8, y: h - safeBottom - galS - 10, width: galS, height: galS)
+        // 图库播放：可见图形中心 (633.75, 341.75)，素材 90×90 里图形居中略偏左上
+        let galS = 40 * s
+        let galCX = w - safeR - (refW - 634.3) * s
+        let galCY = h - safeBottom - (refH - 342.7) * s
+        galleryBtn.frame = CGRect(x: galCX - galS / 2, y: galCY - galS / 2, width: galS, height: galS)
+        galleryBtn.contentEdgeInsets = UIEdgeInsets(top: 3.5 * s, left: 3.5 * s, bottom: 3.5 * s, right: 3.5 * s)
     }
 
     private func layoutShutterInner() {
-        let s = shutterBtn.bounds.width
-        guard s > 1 else { return }
-        let side = s * 0.76
-        shutterInner.frame = CGRect(x: (s - side) / 2, y: (s - side) / 2, width: side, height: side)
+        let side = shutterBtn.bounds.width * (38.0 / 49.0)
+        let b = shutterBtn.bounds
+        shutterInner.frame = CGRect(x: (b.width - side) / 2, y: (b.height - side) / 2, width: side, height: side)
         shutterInner.layer.cornerRadius = side / 2
     }
 
     private func layoutBottom(w: CGFloat, h: CGFloat, safeBottom: CGFloat, safeL: CGFloat, safeR: CGFloat,
-                              compact: Bool) {
-        let miniW: CGFloat = compact ? 102 : 116
-        let miniH: CGFloat = miniW * 0.68
-        let miniX = safeL + 10
-        let miniY = h - safeBottom - 10 - miniH
-        miniMap.frame = CGRect(x: miniX, y: miniY, width: miniW, height: miniH)
+                              s: CGFloat) {
+        // 小地图：x=12、宽 160、高 90，底边距底 16pt
+        let miniW = 160 * s
+        let miniH = 90 * s
+        let miniX = safeL + 12 * s
+        let mapBottom = h - safeBottom - 16 * s
+        miniMap.frame = CGRect(x: miniX, y: mapBottom - miniH, width: miniW, height: miniH)
         ball.frame = miniMap.frame
-        miniToggleBtn.frame = CGRect(x: miniX, y: miniY - 26, width: 62, height: 22)
 
-        // 底部大字遥测：D / H.S | H / V.S | A
-        let colW: CGFloat = compact ? 78 : 108
-        let x1 = miniMap.frame.maxX + (compact ? 10 : 16)
-        let x2 = x1 + colW
-        let x3 = x2 + colW
-        let bottomRowBottom = miniMap.frame.maxY - 1
-        let rowH = compact ? 20 : 22
-        let bigH: CGFloat = compact ? 26 : 32
+        // 地图叠加控件（照截图位置）
+        mapCompass.frame = CGRect(x: miniMap.minX + 3 * s, y: miniMap.minY + 3 * s, width: 22 * s, height: 22 * s)
+        mapLocateBtn.frame = CGRect(x: miniMap.maxX - 23 * s - 2 * s, y: miniMap.minY + 2 * s, width: 23 * s, height: 23 * s)
+        mapZoomBtn.frame = CGRect(x: miniMap.minX + 4 * s, y: miniMap.maxY - 22 * s - 3 * s, width: 22 * s, height: 22 * s)
+        mapLayersBtn.frame = CGRect(x: miniMap.maxX - 23 * s - 2 * s, y: miniMap.maxY - 23 * s - 2 * s, width: 23 * s, height: 23 * s)
+        mapScaleView.frame = CGRect(x: miniMap.midX - 30 * s, y: miniMap.maxY - 20 * s, width: 60 * s, height: 17 * s)
 
-        let capSmallH: CGFloat = 14
-        let capW1: CGFloat = compact ? 24 : 28
-        let capW2: CGFloat = compact ? 24 : 28
-        let capW3: CGFloat = compact ? 12 : 14
+        // 底部遥测（按截图像素实测，锚定在地图底边 y=359pt）：
+        //  第一行：大字 N/A 高 16.5pt、宽 53pt，顶 y=321.5；标签 D/H 高 8.5pt，底边与大 N/A 基线对齐
+        let bigTop = mapBottom - 37.5 * s
+        let bigH = 16.5 * s
+        let bigW = 54 * s
+        dVal.frame = CGRect(x: safeL + 213.5 * s, y: bigTop, width: bigW, height: bigH)
+        hVal.frame = CGRect(x: safeL + 313.5 * s, y: bigTop, width: bigW, height: bigH)
+        dCap.frame = CGRect(x: safeL + 198.5 * s, y: mapBottom - 33 * s, width: 20 * s, height: 14 * s)
+        hCap.frame = CGRect(x: safeL + 298.5 * s, y: mapBottom - 33 * s, width: 20 * s, height: 14 * s)
 
-        // 第二行（小字）：H.S / V.S / A
-        hsCap.frame = CGRect(x: x1, y: bottomRowBottom - capSmallH - 3, width: capW1, height: capSmallH)
-        hsVal.frame = CGRect(x: x1 + capW1 + 3, y: bottomRowBottom - rowH, width: max(30, colW - capW1 - 8), height: rowH)
+        //  第二行小字：N/A 高 9.5pt、宽 30pt，顶 y=348.5；标签 H.S / V.S 高 8.5pt
+        let row2Top = mapBottom - 10.5 * s
+        let row2H = 9.5 * s
+        let row2W = 32 * s
+        hsCap.frame = CGRect(x: safeL + 198.5 * s, y: mapBottom - 12.5 * s, width: 30 * s, height: 13 * s)
+        hsVal.frame = CGRect(x: safeL + 228.5 * s, y: row2Top, width: row2W, height: row2H)
+        vsCap.frame = CGRect(x: safeL + 318.5 * s, y: mapBottom - 12.5 * s, width: 30 * s, height: 13 * s)
+        vsVal.frame = CGRect(x: safeL + 350.5 * s, y: row2Top, width: row2W, height: row2H)
 
-        vsCap.frame = CGRect(x: x2, y: bottomRowBottom - capSmallH - 3, width: capW2, height: capSmallH)
-        vsVal.frame = CGRect(x: x2 + capW2 + 3, y: bottomRowBottom - rowH, width: max(30, colW - capW2 - 8), height: rowH)
+        //  第三列：人物+A 图标 x=432..443.5，值 x=447.5..477
+        aPersonIcon.frame = CGRect(x: safeL + 430.5 * s, y: mapBottom - 14 * s, width: 15 * s, height: 16 * s)
+        aVal.frame = CGRect(x: safeL + 447 * s, y: row2Top, width: row2W, height: row2H)
 
-        let xA = min(x3, w - safeR - 60 - capW3 - 70)
-        aCap.frame = CGRect(x: xA, y: bottomRowBottom - capSmallH - 3, width: capW3, height: capSmallH)
-        aVal.frame = CGRect(x: xA + capW3 + 3, y: bottomRowBottom - rowH, width: max(34, compact ? 56 : 72), height: rowH)
+        let capFont = UIFont.systemFont(ofSize: 11.5 * s, weight: .medium)
+        for c in [dCap, hCap, hsCap, vsCap] { c.font = capFont }
 
-        // 第一行（大字）：D / H
-        let bigBottom = bottomRowBottom - rowH - (compact ? 1 : 2)
-        let capBigH: CGFloat = 14
-        dCap.frame = CGRect(x: x1, y: bigBottom - 10, width: capW1, height: capBigH)
-        dVal.frame = CGRect(x: x1 + capW1 + 3, y: bigBottom - bigH, width: max(40, colW - capW1 - 8), height: bigH)
+        // 窄屏（竖屏等）第三列如果会撞到右下角图库按钮，就整列藏起来（不留半截）
+        hideAColumn = aVal.frame.maxX > galleryBtn.frame.minX - 3 * s
+        aPersonIcon.isHidden = hideAColumn
+        aVal.isHidden = hideAColumn
+    }
 
-        hCap.frame = CGRect(x: x2, y: bigBottom - 10, width: capW2, height: capBigH)
-        hVal.frame = CGRect(x: x2 + capW2 + 3, y: bigBottom - bigH, width: max(40, colW - capW2 - 8), height: bigH)
-
-        // 底部右角留给图库按钮，大字不越过它
-        let limitX = galleryBtn.frame.minX - 4
-        if vsVal.frame.maxX > limitX {
-            vsVal.frame.size.width = max(24, limitX - vsVal.frame.minX)
-        }
-        if hVal.frame.maxX > limitX {
-            hVal.frame.size.width = max(24, limitX - hVal.frame.minX)
-        }
+    private func refreshMapScale() {
+        let w = view.bounds.width
+        let h = view.bounds.height
+        let landscape = w >= h
+        let s: CGFloat = landscape ? min(h / refH, w / refW) : min(w / refW * 1.45, h / refH)
+        mapScaleView.update(zoom: miniMap.zoom, lat: miniMap.centerLat, maxWidth: 60 * s)
     }
 
     private func applyHudVisibility() {
@@ -593,18 +771,40 @@ final class FlyViewController: UIViewController {
         topBar.isHidden = hudHidden
         topShade.isHidden = hudHidden
 
-        for v in [takeoffBtn, rthBtn, zoomRail, camSwitchBtn, shutterBtn, adjBtn, galleryBtn, miniToggleBtn] {
+        for v in [takeoffBtn, rthBtn, zoomRail, camSwitchBtn, shutterBtn, adjBtn, galleryBtn] {
+            v.isHidden = hideForMap
+        }
+        for v in camViews {
             v.isHidden = hideForMap
         }
         for l in metricViews {
             l.isHidden = hideForMap
         }
+        if hideForMap && !hideAColumn {
+            aPersonIcon.isHidden = true
+            aVal.isHidden = true
+        } else if !hideForMap {
+            aPersonIcon.isHidden = hideAColumn
+            aVal.isHidden = hideAColumn
+        }
         let showMini = !mapExpanded && !hudHidden
         miniMap.isHidden = !(showMini && miniMode == 0)
         ball.isHidden = !(showMini && miniMode == 1)
+        for v in mapOverlays {
+            v.isHidden = !(showMini && miniMode == 0)
+        }
 
         fullMap.isHidden = !mapExpanded
-        placeholderLabel.isHidden = (latestFrame != nil) || mapExpanded
+    }
+
+    /// 快门/切镜头/图库的「有图传=白，没图传=截图同款灰」
+    private func updateCameraChrome() {
+        let live = video.frame != nil
+        camSwitchBtn.tintColor = live ? .white : UIColor(white: 0.671, alpha: 1)
+        let shutterColor = live ? UIColor.white : UIColor(white: 0.675, alpha: 1)
+        shutterBtn.layer.borderColor = shutterColor.cgColor
+        shutterInner.backgroundColor = shutterColor
+        galleryBtn.tintColor = live ? .white : UIColor(white: 0.745, alpha: 1)
     }
 
     // MARK: - 连接
@@ -698,7 +898,7 @@ final class FlyViewController: UIViewController {
             .store(in: &bag)
     }
 
-    // MARK: - 遥测 → HUD（DJI Fly 风格；没连接一律 N/A / 设备未连接）
+    // MARK: - 遥测 → HUD（照截图；没连接一律 N/A / 设备未连接）
 
     private func isFresh() -> Bool {
         guard let t = telemetry.lastUpdate else { return false }
@@ -740,6 +940,7 @@ final class FlyViewController: UIViewController {
         // 姿态球
         ball.rollDeg = fresh ? t.roll : nil
         ball.pitchDeg = fresh ? t.pitch : nil
+        mapCompass.heading = fresh ? (t.heading ?? 0) : 0
 
         // 顶栏：GPS 信号条（按卫星数分 0–5 级）
         let sats = fresh ? (t.sats ?? 0) : 0
@@ -750,7 +951,7 @@ final class FlyViewController: UIViewController {
         else if sats >= 4 { gLevel = 2 }
         else if sats >= 1 { gLevel = 1 }
         gpsBars.image = AssetLoader.templateImage("fpv_topbar_signal_level_\(gLevel)")
-        gpsBars.tintColor = sats == 0 ? UIColor.white.withAlphaComponent(0.32) : (gLevel >= 3 ? .white : Theme.yellow)
+        gpsBars.tintColor = sats == 0 ? UIColor.white.withAlphaComponent(0.14) : (gLevel >= 3 ? .white : Theme.yellow)
 
         // 顶栏：遥控/遥测链路信号条（优先空中链路 RSSI，其次蓝牙 RSSI）
         let dbm: Int? = fresh ? (t.linkRssi ?? telemetry.bleRssi) : nil
@@ -763,7 +964,7 @@ final class FlyViewController: UIViewController {
             else { rLevel = 1 }
         }
         rcBars.image = AssetLoader.templateImage("fpv_topbar_signal_level_\(rLevel)")
-        rcBars.tintColor = dbm == nil ? UIColor.white.withAlphaComponent(0.32)
+        rcBars.tintColor = dbm == nil ? UIColor.white.withAlphaComponent(0.14)
             : (rLevel >= 3 ? .white : (rLevel >= 1 ? Theme.yellow : Theme.red))
 
         // 顶栏：HD（FYD 图传）信号条（按 fps 分 0–5 级）
@@ -774,7 +975,7 @@ final class FlyViewController: UIViewController {
         else if video.fps > 0 { vLevel = 2 }
         else if video.frame != nil { vLevel = 1 }
         hdBars.image = AssetLoader.templateImage("fpv_topbar_signal_level_\(vLevel)")
-        hdBars.tintColor = vLevel >= 3 ? .white : (vLevel >= 1 ? Theme.yellow : UIColor.white.withAlphaComponent(0.32))
+        hdBars.tintColor = vLevel >= 3 ? .white : (vLevel >= 1 ? Theme.yellow : UIColor.white.withAlphaComponent(0.14))
 
         // 顶栏：电量（没连上显示绿色 N/A 占位）
         var soc: Int? = fresh ? t.soc : nil
@@ -821,40 +1022,40 @@ final class FlyViewController: UIViewController {
         if fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 {
             if homeCoord == nil { homeCoord = (la, lo) }
             if let home = homeCoord {
-                setText(dVal, String(format: "%.0fm", AircraftStatusViewController.distance(home, (la, lo))))
+                setReadout(dVal, String(format: "%.0fm", AircraftStatusViewController.distance(home, (la, lo))))
             } else {
-                setText(dVal, "N/A")
+                setReadout(dVal, nil)
             }
         } else {
-            setText(dVal, "N/A")
+            setReadout(dVal, nil)
         }
 
         // 底部：H.S 水平速度
         if fresh, let sp = t.speed {
-            setText(hsVal, String(format: "%.1fm/s", sp))
+            setReadout(hsVal, String(format: "%.1fm/s", sp))
         } else {
-            setText(hsVal, "N/A")
+            setReadout(hsVal, nil)
         }
 
         // 底部：H 高度
         if fresh, let a = t.alt {
-            setText(hVal, String(format: "%.0fm", a))
+            setReadout(hVal, String(format: "%.0fm", a))
         } else {
-            setText(hVal, "N/A")
+            setReadout(hVal, nil)
         }
 
         // 底部：V.S 垂直速度（VFR_HUD climb）
         if fresh, let c = t.climb {
-            setText(vsVal, String(format: "%.1fm/s", c))
+            setReadout(vsVal, String(format: "%.1fm/s", c))
         } else {
-            setText(vsVal, "N/A")
+            setReadout(vsVal, nil)
         }
 
         // 底部：A 气压高度（ESP32 JSON hri.pa）
         if fresh, let b = t.baroAlt {
-            setText(aVal, String(format: "%.0fm", b))
+            setReadout(aVal, String(format: "%.0fm", b))
         } else {
-            setText(aVal, "N/A")
+            setReadout(aVal, nil)
         }
 
         updateMapData(t, fresh: fresh)
@@ -873,6 +1074,10 @@ final class FlyViewController: UIViewController {
         if label.text != s { label.text = s }
     }
 
+    private func setReadout(_ view: NAValueView, _ s: String?) {
+        if view.value != s { view.value = s }
+    }
+
     private func updateMapData(_ t: Telemetry, fresh: Bool) {
         guard fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else { return }
         if let last = lastTrack {
@@ -885,7 +1090,7 @@ final class FlyViewController: UIViewController {
             lastTrack = (la, lo)
             track.append((la, lo))
         }
-        miniMap.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
+        miniMap.apply(lat: la, lon: lo, zoom: 16, style: mapStyle, follow: true)
         miniMap.setShowTrack(prefs.showTrack)
         miniMap.setOverlay(heading: t.heading, home: homeCoord, track: track)
         fullMap.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
@@ -902,7 +1107,7 @@ final class FlyViewController: UIViewController {
         } else {
             videoView.image = nil
         }
-        placeholderLabel.isHidden = (img != nil) || mapExpanded
+        updateCameraChrome()
     }
 
     /// 数码变焦：中心裁 1/zoom 再拉回整屏（纯软件裁切，不改相机）
@@ -999,6 +1204,53 @@ final class FlyViewController: UIViewController {
         flashToast("切换前后镜头（FYD 指令已发送）")
     }
 
+    // MARK: - 相机条 / 小地图按钮动作
+
+    /// AE 框：FYD 图传协议里没有曝光锁定指令，所以只说明，不做假状态
+    @objc private func aeTapped() {
+        SoundFX.shared.click()
+        flashToast("FYD 图传协议没有曝光锁定（AE Lock）指令，这里只做界面占位")
+    }
+
+    /// 右上定位按钮：回到飞机当前位置（没有 GPS 就提示）
+    @objc private func locateTapped() {
+        SoundFX.shared.click()
+        let t = telemetry.telemetry
+        guard isFresh(), let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else {
+            flashToast("还没有定位，无法回到飞机位置")
+            SoundFX.shared.warn()
+            return
+        }
+        miniMap.resetZoom(16)
+        miniMap.apply(lat: la, lon: lo, zoom: 16, style: mapStyle, follow: true)
+        miniMap.setNeedsDisplay()
+        flashToast("已回到飞机位置")
+    }
+
+    /// 左下放大镜 +：地图放大一级（真改 Bing 瓦片级别，比例尺同步刷新）
+    @objc private func mapZoomTapped() {
+        SoundFX.shared.click()
+        miniMap.setZoom(min(miniMap.zoom + 1, 19))
+        refreshMapScale()
+        flashToast("地图放大到 \(miniMap.zoom) 级")
+    }
+
+    /// 右下图层：循环 混合 → 道路 → 卫星（真切换瓦片风格，比例尺不变）
+    @objc private func mapLayersTapped() {
+        SoundFX.shared.click()
+        if mapStyle == "h" {
+            mapStyle = "r"
+        } else if mapStyle == "r" {
+            mapStyle = "a"
+        } else {
+            mapStyle = "h"
+        }
+        miniMap.style = mapStyle
+        miniMap.setNeedsDisplay()
+        let name = mapStyle == "h" ? "混合" : (mapStyle == "r" ? "道路" : "卫星")
+        flashToast("小地图图层：\(name)")
+    }
+
     // MARK: - 动作
 
     @objc private func openMoreMenu() {
@@ -1024,10 +1276,12 @@ final class FlyViewController: UIViewController {
         present(sheet, animated: true, completion: nil)
     }
 
-    @objc private func toggleMiniMode() {
+    /// 长按小地图切换「姿态球 / 小地图」
+    @objc private func toggleMiniMode(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began else { return }
         miniMode = miniMode == 0 ? 1 : 0
-        miniToggleBtn.setTitle(miniMode == 0 ? "姿态球" : "地图", for: .normal)
         SoundFX.shared.click()
+        flashToast(miniMode == 0 ? "小地图" : "姿态球（长按小地图可切回）")
         view.setNeedsLayout()
     }
 
