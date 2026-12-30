@@ -125,6 +125,8 @@ final class FlyViewController: UIViewController {
     private var hudHidden = false
     private var mapExpanded = false
     private var lastFirmwareText: String?
+    /// 设置菜单覆盖层（作为子控制器嵌在图传画面上，不另开窗口）
+    private var settingsOverlayVC: SettingsViewController?
 
     // MARK: - 生命周期
 
@@ -1280,33 +1282,9 @@ final class FlyViewController: UIViewController {
 
     // MARK: - 动作
 
+    /// 右上角 •••：直接把设置菜单以覆盖层显示在图传画面上，不再弹 actionSheet / 新窗口
     @objc private func openMoreMenu() {
-        SoundFX.shared.click()
-        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "实时预览（全屏）", style: .default, handler: { [weak self] _ in
-            self?.openLivePreview()
-        }))
-        sheet.addAction(UIAlertAction(title: "切换前后镜头（FYD）", style: .default, handler: { [weak self] _ in
-            self?.cameraSwitchTapped()
-        }))
-        sheet.addAction(UIAlertAction(title: "飞机状态", style: .default, handler: { [weak self] _ in
-            self?.openStatusDetail()
-        }))
-        sheet.addAction(UIAlertAction(title: "设置", style: .default, handler: { [weak self] _ in
-            self?.openSettings()
-        }))
-        sheet.addAction(UIAlertAction(title: "图库（手机相册）", style: .default, handler: { [weak self] _ in
-            self?.openGallery()
-        }))
-        sheet.addAction(UIAlertAction(title: "断开连接", style: .destructive, handler: { [weak self] _ in
-            self?.disconnectAll()
-        }))
-        sheet.addAction(UIAlertAction(title: "取消", style: .cancel, handler: nil))
-        if let pc = sheet.popoverPresentationController {
-            pc.sourceView = moreBtn
-            pc.sourceRect = moreBtn.bounds
-        }
-        present(sheet, animated: true, completion: nil)
+        openSettings()
     }
 
     /// 长按小地图切换「姿态球 / 小地图」
@@ -1433,17 +1411,49 @@ final class FlyViewController: UIViewController {
     }
 
     @objc private func openSettings() {
+        if settingsOverlayVC != nil { return }
         SoundFX.shared.click()
+        showSettingsOverlay()
+    }
+
+    /// 把设置菜单作为子控制器直接盖在当前图传画面上（左侧压暗露出图传，右侧深色面板）
+    private func showSettingsOverlay() {
+        guard settingsOverlayVC == nil else { return }
         let vc = SettingsViewController()
         vc.host = fydHost
+        vc.onClose = { [weak self] in
+            self?.hideSettingsOverlay()
+        }
         vc.onApply = { [weak self] newHost in
             self?.reconnect(host: newHost)
         }
         vc.onDisconnect = { [weak self] in
             self?.disconnectAll()
         }
-        vc.modalPresentationStyle = .fullScreen
-        present(vc, animated: true, completion: nil)
+        vc.onCameraSwitch = { [weak self] in
+            self?.cameraSwitchTapped()
+        }
+        vc.onOpenLivePreview = { [weak self] in
+            self?.openLivePreview()
+        }
+        addChild(vc)
+        vc.view.frame = view.bounds
+        vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(vc.view)
+        vc.didMove(toParent: self)
+        settingsOverlayVC = vc
+        vc.view.alpha = 0
+        UIView.animate(withDuration: 0.18, animations: {
+            vc.view.alpha = 1
+        }, completion: nil)
+    }
+
+    private func hideSettingsOverlay() {
+        guard let vc = settingsOverlayVC else { return }
+        settingsOverlayVC = nil
+        vc.willMove(toParent: nil)
+        vc.view.removeFromSuperview()
+        vc.removeFromParent()
     }
 
     /// 供任意实例直接调用：弹出全屏实时预览（FYD 图传画面）

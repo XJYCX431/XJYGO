@@ -206,6 +206,51 @@ final class GeneralSettingsPageView: UIView {
     }
 }
 
+
+// MARK: - 模拟信道干扰图（手机侧模拟 13~20 信道噪声）
+
+final class NoiseChartView: UIView {
+    var levels: [Double] = [] { didSet { setNeedsDisplay() } }
+    var currentIndex: Int = 3 { didSet { setNeedsDisplay() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard !levels.isEmpty, bounds.width > 1, bounds.height > 1 else { return }
+        let w = bounds.width
+        let h = bounds.height
+        let inset: CGFloat = 15
+        let plotW = max(1, w - inset * 2)
+        let barW: CGFloat = 7
+        let n = levels.count
+        for i in 0..<n {
+            let v = max(-100.0, min(-60.0, levels[i]))
+            let norm = CGFloat((v + 100.0) / 40.0)
+            let barH = max(2, norm * h)
+            let cx = inset + (n == 1 ? 0 : CGFloat(i) * plotW / CGFloat(n - 1))
+            let r = CGRect(x: cx - barW / 2, y: h - barH, width: barW, height: barH)
+            let path = UIBezierPath(roundedRect: r, cornerRadius: barW / 2)
+            let color: UIColor
+            if i == currentIndex {
+                color = SettingsStyle.blue
+            } else if v > -78.0 {
+                color = UIColor(red: 0.92, green: 0.24, blue: 0.23, alpha: 1)
+            } else {
+                color = UIColor(red: 0.45, green: 0.90, blue: 0.20, alpha: 1)
+            }
+            color.withAlphaComponent(0.92).setFill()
+            path.fill()
+        }
+    }
+}
+
 // MARK: - 图传设置页（截图 2）
 
 final class RelaySettingsPageView: UIView {
@@ -215,6 +260,7 @@ final class RelaySettingsPageView: UIView {
     private let div1 = UIView()
     private let noiseTitle = UILabel()
     private let dbmLabel = UILabel()
+    private let noiseChart = NoiseChartView(frame: .zero)
     private var yTicks: [UILabel] = []
     private var xTicks: [UILabel] = []
     private let legendBars: [UIView] = [UIView(), UIView(), UIView()]
@@ -254,6 +300,11 @@ final class RelaySettingsPageView: UIView {
         dbmLabel.textColor = .white
         dbmLabel.textAlignment = .center
         addSubview(dbmLabel)
+
+        // FYD 图传读不到信道，这里按手机侧模拟扫到的 13~20 信道噪声显示干扰图
+        noiseChart.levels = [-68.5, -79.0, -88.5, -92.0, -76.5, -63.5, -84.0, -90.5]
+        noiseChart.currentIndex = 3 // 模拟当前信道 16
+        addSubview(noiseChart)
 
         for t in ["-60", "-70", "-80", "-90", "-100"] {
             let l = makeLabel(t, size: 12.5, color: .white)
@@ -335,6 +386,7 @@ final class RelaySettingsPageView: UIView {
         dbmLabel.bounds = CGRect(x: 0, y: 0, width: 54 * s, height: 18 * s)
         dbmLabel.center = CGPoint(x: 23 * s, y: 199 * s)
         dbmLabel.transform = CGAffineTransform(rotationAngle: -CGFloat.pi / 2)
+        noiseChart.frame = CGRect(x: 95 * s, y: 148 * s, width: 317.5 * s, height: 72 * s)
 
         let tickYs: [CGFloat] = [148, 166.5, 184, 202, 220]
         for (i, l) in yTicks.enumerated() {
@@ -594,6 +646,10 @@ final class SettingsViewController: UIViewController {
     /// 应用并连接：只回传图传地址（遥测固定蓝牙，没有端口可配）
     var onApply: ((String) -> Void)?
     var onDisconnect: (() -> Void)?
+    /// 关闭当前覆盖层（FlyViewController 嵌进主界面时用；不另开窗口）
+    var onClose: (() -> Void)?
+    var onCameraSwitch: (() -> Void)?
+    var onOpenLivePreview: (() -> Void)?
 
     private let telemetry = TelemetryReceiver.shared
     private let video = VideoReceiver.shared
@@ -636,15 +692,19 @@ final class SettingsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = .clear
+        view.isOpaque = false
 
+        // 右侧图标栏 + 内容面板保持近黑不透明；左侧 154pt 让主界面图传画面透出来并压暗
         rootGradient.colors = [UIColor.black.cgColor, UIColor(white: 0.075, alpha: 1).cgColor]
         rootGradient.startPoint = CGPoint(x: 0.5, y: 0)
         rootGradient.endPoint = CGPoint(x: 0.5, y: 1)
         view.layer.addSublayer(rootGradient)
 
         dimView.isUserInteractionEnabled = false
-        dimGradient.colors = [UIColor.black.cgColor, UIColor(white: 0.365, alpha: 1).cgColor]
+        dimView.backgroundColor = .clear
+        dimGradient.colors = [UIColor.black.withAlphaComponent(0.72).cgColor,
+                              UIColor.black.withAlphaComponent(0.45).cgColor]
         dimGradient.startPoint = CGPoint(x: 0.5, y: 0)
         dimGradient.endPoint = CGPoint(x: 0.5, y: 1)
         dimView.layer.addSublayer(dimGradient)
@@ -733,7 +793,7 @@ final class SettingsViewController: UIViewController {
         let contentX = leftW + railW + 1
         let contentW = w - contentX
 
-        rootGradient.frame = bounds
+        rootGradient.frame = CGRect(x: leftW, y: 0, width: w - leftW, height: h)
         dimView.frame = CGRect(x: 0, y: 0, width: leftW, height: h)
         dimGradient.frame = dimView.bounds
         railSeparator.frame = CGRect(x: contentX - 1, y: 0, width: 1, height: h)
@@ -769,7 +829,15 @@ final class SettingsViewController: UIViewController {
 
     @objc private func closeTapped() {
         SoundFX.shared.click()
-        dismiss(animated: true, completion: nil)
+        finishAndClose()
+    }
+
+    private func finishAndClose() {
+        if let close = onClose {
+            close()
+        } else {
+            dismiss(animated: true, completion: nil)
+        }
     }
 
     @objc private func tabTapped(_ sender: SideTabButton) {
@@ -992,12 +1060,12 @@ final class SettingsViewController: UIViewController {
             let newHost = h.isEmpty ? "192.168.1.1" : h
             self.host = newHost
             self.onApply?(newHost)
-            self.dismiss(animated: true, completion: nil)
+            self.finishAndClose()
         }
         let off = actionButton("断开连接", color: Theme.red) { [weak self] in
             SoundFX.shared.disconnect()
             self?.onDisconnect?()
-            self?.dismiss(animated: true, completion: nil)
+            self?.finishAndClose()
         }
         stack.addArrangedSubview(card([apply, off]))
     }
@@ -1094,6 +1162,17 @@ final class SettingsViewController: UIViewController {
         chart = c
         stack.addArrangedSubview(card([c]))
 
+        let camBtn = actionButton("切换前后镜头（FYD）") { [weak self] in
+            SoundFX.shared.click()
+            self?.onCameraSwitch?()
+        }
+        let liveBtn = actionButton("实时预览（全屏）") { [weak self] in
+            guard let self = self else { return }
+            SoundFX.shared.click()
+            self.finishAndClose()
+            self.onOpenLivePreview?()
+        }
+        stack.addArrangedSubview(card([camBtn, liveBtn]))
         stack.addArrangedSubview(hint("图传固定用自研 FYD，不提供任何相机设置/图传指令：手机 WiFi 连图传热点（默认 192.168.1.1）自动收画面，快门把当前画面截图存手机相册。"))
     }
 
