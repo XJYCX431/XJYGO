@@ -128,6 +128,8 @@ final class FlyViewController: UIViewController {
 
     // MARK: - 状态
     private var homeCoord: (Double, Double)?
+    private let phoneLocation = LocationService.shared
+    private var phoneCoord: (Double, Double)?     // 手机原始 WGS84 坐标（CLLocation）
     private var track: [(Double, Double)] = []
     private var lastTrack: (Double, Double)?
     private var miniMode = 0          // 0 = 小地图，1 = 姿态球（长按小地图切换）
@@ -152,6 +154,7 @@ final class FlyViewController: UIViewController {
         setupToast()
         bindData()
         startConnections()
+        setupPhoneLocation()
         startTimer()
         updateCameraChrome()
 
@@ -164,6 +167,7 @@ final class FlyViewController: UIViewController {
         telemetry.start()
         video.start()
         fyd.start(host: fydHost)
+        phoneLocation.requestPermissionAndStart()
     }
 
     deinit { flightTimer?.invalidate() }
@@ -719,11 +723,11 @@ final class FlyViewController: UIViewController {
         ball.frame = miniMap.frame
 
         // 地图叠加控件（照截图位置）
-        mapCompass.frame = CGRect(x: miniMap.minX + 3 * s, y: miniMap.minY + 3 * s, width: 22 * s, height: 22 * s)
-        mapLocateBtn.frame = CGRect(x: miniMap.maxX - 23 * s - 2 * s, y: miniMap.minY + 2 * s, width: 23 * s, height: 23 * s)
-        mapZoomBtn.frame = CGRect(x: miniMap.minX + 4 * s, y: miniMap.maxY - 22 * s - 3 * s, width: 22 * s, height: 22 * s)
-        mapLayersBtn.frame = CGRect(x: miniMap.maxX - 23 * s - 2 * s, y: miniMap.maxY - 23 * s - 2 * s, width: 23 * s, height: 23 * s)
-        mapScaleView.frame = CGRect(x: miniMap.midX - 30 * s, y: miniMap.maxY - 20 * s, width: 60 * s, height: 17 * s)
+        mapCompass.frame = CGRect(x: miniMap.frame.minX + 3 * s, y: miniMap.frame.minY + 3 * s, width: 22 * s, height: 22 * s)
+        mapLocateBtn.frame = CGRect(x: miniMap.frame.maxX - 23 * s - 2 * s, y: miniMap.frame.minY + 2 * s, width: 23 * s, height: 23 * s)
+        mapZoomBtn.frame = CGRect(x: miniMap.frame.minX + 4 * s, y: miniMap.frame.maxY - 22 * s - 3 * s, width: 22 * s, height: 22 * s)
+        mapLayersBtn.frame = CGRect(x: miniMap.frame.maxX - 23 * s - 2 * s, y: miniMap.frame.maxY - 23 * s - 2 * s, width: 23 * s, height: 23 * s)
+        mapScaleView.frame = CGRect(x: miniMap.frame.midX - 30 * s, y: miniMap.frame.maxY - 20 * s, width: 60 * s, height: 17 * s)
 
         // 底部遥测（按截图像素实测，锚定在地图底边 y=359pt）：
         //  第一行：大字 N/A 高 16.5pt、宽 53pt，顶 y=321.5；标签 D/H 高 8.5pt，底边与大 N/A 基线对齐
@@ -817,6 +821,28 @@ final class FlyViewController: UIViewController {
         fyd.start(host: fydHost)
         applyTelemetry(telemetry.telemetry)
         view.setNeedsLayout()
+    }
+
+    // MARK: - 手机定位（用于地图初始位置/飞机没 GPS 时的地图显示）
+
+    private func setupPhoneLocation() {
+        phoneLocation.onUpdate = { [weak self] loc in
+            guard let self = self else { return }
+            let la = loc.coordinate.latitude
+            let lo = loc.coordinate.longitude
+            self.phoneCoord = (la, lo)
+            // 手机 CLLocation 是 WGS84，Bing 中国地图瓦片按 GCJ02 显示，先纠偏再画
+            let p = MapCoordinate.gcj02FromWGS84(lat: la, lon: lo)
+            let t = self.telemetry.telemetry
+            let hasLat = abs(t.lat ?? 0) > 0.01 || abs(t.lon ?? 0) > 0.01
+            let aircraftHasGPS = self.isFresh() && t.lat != nil && t.lon != nil && hasLat
+            if !aircraftHasGPS {
+                self.miniMap.apply(lat: p.lat, lon: p.lon, zoom: self.miniMap.zoom, style: self.mapStyle, follow: true)
+                self.fullMap.apply(lat: p.lat, lon: p.lon, zoom: self.fullMap.zoom, style: "h", follow: true)
+                self.refreshMapScale()
+            }
+        }
+        phoneLocation.requestPermissionAndStart()
     }
 
     private func reconnect(host newHost: String) {
@@ -1080,22 +1106,28 @@ final class FlyViewController: UIViewController {
 
     private func updateMapData(_ t: Telemetry, fresh: Bool) {
         guard fresh, let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else { return }
+        // 飞控 GPS 是 WGS84，Bing 中国地图瓦片按 GCJ02 显示，统一纠偏后再画到地图上
+        let mapPos = MapCoordinate.gcj02FromWGS84(lat: la, lon: lo)
         if let last = lastTrack {
             if AircraftStatusViewController.distance(last, (la, lo)) >= 2.0 {
-                track.append((la, lo))
+                track.append((mapPos.lat, mapPos.lon))
                 lastTrack = (la, lo)
                 if track.count > 600 { track.removeFirst() }
             }
         } else {
             lastTrack = (la, lo)
-            track.append((la, lo))
+            track.append((mapPos.lat, mapPos.lon))
         }
-        miniMap.apply(lat: la, lon: lo, zoom: 16, style: mapStyle, follow: true)
+        let mapHome: (Double, Double)? = homeCoord.map {
+            let h = MapCoordinate.gcj02FromWGS84(lat: $0.0, lon: $0.1)
+            return (h.lat, h.lon)
+        }
+        miniMap.apply(lat: mapPos.lat, lon: mapPos.lon, zoom: 16, style: mapStyle, follow: true)
         miniMap.setShowTrack(prefs.showTrack)
-        miniMap.setOverlay(heading: t.heading, home: homeCoord, track: track)
-        fullMap.apply(lat: la, lon: lo, zoom: 16, style: "h", follow: true)
+        miniMap.setOverlay(heading: t.heading, home: mapHome, track: track)
+        fullMap.apply(lat: mapPos.lat, lon: mapPos.lon, zoom: 16, style: "h", follow: true)
         fullMap.setShowTrack(prefs.showTrack)
-        fullMap.setOverlay(heading: t.heading, home: homeCoord, track: track)
+        fullMap.setOverlay(heading: t.heading, home: mapHome, track: track)
     }
 
     // MARK: - 图传画面
@@ -1216,15 +1248,24 @@ final class FlyViewController: UIViewController {
     @objc private func locateTapped() {
         SoundFX.shared.click()
         let t = telemetry.telemetry
-        guard isFresh(), let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 else {
-            flashToast("还没有定位，无法回到飞机位置")
-            SoundFX.shared.warn()
+        if isFresh(), let la = t.lat, let lo = t.lon, abs(la) > 0.01 || abs(lo) > 0.01 {
+            let p = MapCoordinate.gcj02FromWGS84(lat: la, lon: lo)
+            miniMap.resetZoom(16)
+            miniMap.apply(lat: p.lat, lon: p.lon, zoom: 16, style: mapStyle, follow: true)
+            miniMap.setNeedsDisplay()
+            flashToast("已回到飞机位置")
             return
         }
-        miniMap.resetZoom(16)
-        miniMap.apply(lat: la, lon: lo, zoom: 16, style: mapStyle, follow: true)
-        miniMap.setNeedsDisplay()
-        flashToast("已回到飞机位置")
+        if let pc = phoneCoord {
+            let p = MapCoordinate.gcj02FromWGS84(lat: pc.0, lon: pc.1)
+            miniMap.resetZoom(16)
+            miniMap.apply(lat: p.lat, lon: p.lon, zoom: 16, style: mapStyle, follow: true)
+            miniMap.setNeedsDisplay()
+            flashToast("飞机还没有定位，已回到手机位置")
+            return
+        }
+        flashToast("还没有定位，无法回到飞机位置")
+        SoundFX.shared.warn()
     }
 
     /// 左下放大镜 +：地图放大一级（真改 Bing 瓦片级别，比例尺同步刷新）
