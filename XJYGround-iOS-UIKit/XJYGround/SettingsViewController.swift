@@ -207,7 +207,7 @@ final class GeneralSettingsPageView: UIView {
 }
 
 
-// MARK: - 图传延迟波段图（只用真实收帧耗时，不模拟数据）
+// MARK: - 图传延迟曲线图（只用真实收帧耗时，不模拟数据；单一曲线统计图）
 
 final class LatencyWaveChartView: UIView {
     /// 最近 24 帧的实测延迟（ms），由 VideoReceiver 按真实收帧时间统计
@@ -238,15 +238,18 @@ final class LatencyWaveChartView: UIView {
         let inset: CGFloat = 4
         let plotW = max(1, w - inset * 2)
 
-        // 背景横向刻度线（0 / 60 / 120 / 180 / 240 ms）
-        ctx.setStrokeColor(UIColor(white: 1, alpha: 0.10).cgColor)
+        // 横向网格刻度线（0 / 60 / 120 / 180 / 240 ms），虚线更轻，不抢曲线
+        ctx.saveGState()
+        ctx.setStrokeColor(UIColor(white: 1, alpha: 0.12).cgColor)
         ctx.setLineWidth(1)
+        ctx.setLineDash(phase: 0, lengths: [3, 3])
         for i in 0...4 {
             let y = bounds.height - CGFloat(i) / 4.0 * bounds.height
             ctx.move(to: CGPoint(x: inset, y: y))
             ctx.addLine(to: CGPoint(x: w - inset, y: y))
         }
         ctx.strokePath()
+        ctx.restoreGState()
 
         let visible = Array(samples.suffix(capacity))
         guard isReceiving, !visible.isEmpty else {
@@ -271,46 +274,44 @@ final class LatencyWaveChartView: UIView {
             pts.append(CGPoint(x: x, y: y))
         }
 
-        // 波段曲线：相邻点用二次贝塞尔平滑连接
-        let line = UIBezierPath()
+        // 单一曲线：相邻样本点用二次贝塞尔平滑连接，不填充面积，保持纯曲线图
+        let curve = UIBezierPath()
         if pts.count == 1 {
-            line.move(to: pts[0])
-            line.addLine(to: CGPoint(x: pts[0].x + 0.1, y: pts[0].y))
+            curve.move(to: pts[0])
+            curve.addLine(to: CGPoint(x: pts[0].x + 0.1, y: pts[0].y))
         } else {
-            line.move(to: pts[0])
+            curve.move(to: pts[0])
             for i in 1..<pts.count {
                 let prev = pts[i - 1]
                 let cur = pts[i]
                 let mid = CGPoint(x: (prev.x + cur.x) / 2, y: (prev.y + cur.y) / 2)
-                line.addQuadCurve(to: mid, controlPoint: prev)
+                curve.addQuadCurve(to: mid, controlPoint: prev)
             }
-            line.addQuadCurve(to: pts[pts.count - 1], controlPoint: pts[pts.count - 1])
+            curve.addQuadCurve(to: pts[pts.count - 1], controlPoint: pts[pts.count - 1])
         }
 
-        // 曲线下方填充淡蓝，形成波段感
-        let area = line.copy() as! UIBezierPath
-        area.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: bounds.height))
-        area.addLine(to: CGPoint(x: pts[0].x, y: bounds.height))
-        area.close()
-        SettingsStyle.blue.withAlphaComponent(0.20).setFill()
-        area.fill()
-
         SettingsStyle.blue.setStroke()
-        line.lineWidth = 2.0
-        line.lineJoinStyle = .round
-        line.lineCapStyle = .round
-        line.stroke()
+        curve.lineWidth = 2.2
+        curve.lineJoinStyle = .round
+        curve.lineCapStyle = .round
+        curve.stroke()
 
-        // 最新一帧的圆点按当前延迟着色：绿=较低，黄=一般，红=较高
-        let latest = visible[visible.count - 1]
-        let dot = UIBezierPath(ovalIn: CGRect(x: pts[pts.count - 1].x - 3.6, y: pts[pts.count - 1].y - 3.6,
-                                              width: 7.2, height: 7.2))
-        color(for: latest).setFill()
-        dot.fill()
+        // 每个样本点画一个小圆点（蓝色），最新一帧圆点按延迟高低着色
+        for i in 0..<pts.count {
+            let isLatest = (i == pts.count - 1)
+            let r: CGFloat = isLatest ? 3.8 : 1.8
+            let dot = UIBezierPath(ovalIn: CGRect(x: pts[i].x - r, y: pts[i].y - r, width: r * 2, height: r * 2))
+            if isLatest {
+                color(for: visible[i]).setFill()
+            } else {
+                SettingsStyle.blue.withAlphaComponent(0.9).setFill()
+            }
+            dot.fill()
+        }
     }
 }
 
-// MARK: - 图传设置页（截图 2 布局；下方改为真实图传延迟波段图）
+// MARK: - 图传设置页（截图 2 布局；下方改为真实图传延迟曲线图）
 
 final class RelaySettingsPageView: UIView {
     private let modeTitle = makeLabel("信道模式", size: 16, color: .white)
@@ -325,9 +326,9 @@ final class RelaySettingsPageView: UIView {
     private var xTicks: [UILabel] = []
     private let legendBars: [UIView] = [UIView(), UIView(), UIView()]
     private let legendLabels: [UILabel] = [
-        makeLabel("当前延迟", size: 12.5, color: .white),
-        makeLabel("延迟较低 <100ms", size: 12.5, color: .white),
-        makeLabel("延迟较高 >200ms", size: 12.5, color: .white),
+        makeLabel("延迟曲线", size: 12.5, color: .white),
+        makeLabel("较低 <100ms", size: 12.5, color: .white),
+        makeLabel("较高 >200ms", size: 12.5, color: .white),
     ]
     private let div2 = UIView()
     private var targets: [ClosureTarget] = []
@@ -966,7 +967,7 @@ final class SettingsViewController: UIViewController {
         case 3:
             let p = RelaySettingsPageView(frame: .zero)
             p.onModeUnavailable = { [weak self] name in
-                self?.showInfoAlert(title: "图传信道", message: "当前 FYD 图传只提供视频流，没有信道切换接口，「\(name)」无法实际生效。下方显示的是按真实收帧耗时实测的图传延迟波形，不再使用模拟信道数据。")
+                self?.showInfoAlert(title: "图传信道", message: "当前 FYD 图传只提供视频流，没有信道切换接口，「\(name)」无法实际生效。下方显示的是按真实收帧耗时实测的图传延迟曲线图，不再使用模拟信道数据。")
             }
             relayPage = p
             setPageView(p)
