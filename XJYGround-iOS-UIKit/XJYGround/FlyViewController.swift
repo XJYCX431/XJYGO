@@ -920,14 +920,18 @@ final class FlyViewController: UIViewController {
             wasArmed = false
         }
 
-        // 斜切状态牌：没定到位 = 谨慎飞行（视觉定位）；有 GPS（3D 定位 + 卫星数够）= GPS模式
+        // 斜切状态牌：没定到位 = 谨慎飞行（视觉定位）黄底；有 GPS = P-GPS 模式绿底；触发 RTH 也显示绿底
         let gpsLocked = fresh && (t.fix ?? 0) >= 3 && (t.sats ?? 0) >= 6
+        let cautionYellow = UIColor(red: 1.0, green: 0.80, blue: 0.0, alpha: 1.0)  // 素材 main_battery_progress_yellow 的 #FFCC00
+        let gpsGreen = UIColor(red: 0.039, green: 0.933, blue: 0.541, alpha: 1.0)  // 素材 main_battery_progress_green 的 #0AEE8B
         if !fresh {
-            setPill("设备未连接", color: .white)
+            setPill("设备未连接", color: .white, background: nil)
+        } else if isRTHActive(t) {
+            setPill("RTH 模式", color: .white, background: gpsGreen)
         } else if gpsLocked {
-            setPill("GPS模式", color: .white)
+            setPill("P-GPS 模式", color: .white, background: gpsGreen)
         } else {
-            setPill("谨慎飞行（视觉定位）", color: Theme.yellow)
+            setPill("谨慎飞行（视觉定位）", color: .black, background: cautionYellow)
         }
 
         // 飞行模式：MAVLink/JSON 用 custom_mode（P-GPS / RTH …）；MSP 用 flightModeFlags（ANGLE / HORIZON / ALTHOLD / ACRO）；没连上 N/A
@@ -1080,13 +1084,24 @@ final class FlyViewController: UIViewController {
         updateMapData(t, fresh: fresh)
     }
 
-    private func setPill(_ text: String, color: UIColor) {
+    private func setPill(_ text: String, color: UIColor, background: UIColor? = nil) {
         if statusPill.text != text {
-            statusPill.set(text, color: color)
+            statusPill.set(text, color: color, background: background)
             view.setNeedsLayout()
         } else {
-            statusPill.set(text, color: color)
+            statusPill.set(text, color: color, background: background)
         }
+    }
+
+    /// 是否处于返航模式：MAVLink custom_mode=6 / 模式名含 RTH/RTL/RETURN / 固件文本含返航
+    private func isRTHActive(_ t: Telemetry) -> Bool {
+        if let cm = t.customMode, cm == 6 { return true }
+        if let m = t.mode?.uppercased() {
+            if m.contains("RTH") || m.contains("RTL") || m.contains("RETURN") { return true }
+        }
+        if let m = t.mode, m.contains("返航") { return true }
+        if let ft = t.firmwareText?.uppercased(), ft.contains("RTH") || ft.contains("RTL") { return true }
+        return false
     }
 
     private func setText(_ label: UILabel, _ s: String) {

@@ -355,9 +355,19 @@ final class SlantStatusControl: UIControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func set(_ t: String, color: UIColor = .white) {
+    /// 设置状态牌文字与底色；background 传 nil 时保持原来的半透明白灰渐变（未连接）
+    func set(_ t: String, color: UIColor = .white, background: UIColor? = nil) {
         titleLbl.text = t
         titleLbl.textColor = color
+        if let bg = background {
+            grad.colors = [bg.withAlphaComponent(0.95).cgColor,
+                           bg.withAlphaComponent(0.72).cgColor,
+                           bg.withAlphaComponent(0.0).cgColor]
+        } else {
+            grad.colors = [UIColor(white: 1, alpha: 0.47).cgColor,
+                           UIColor(white: 1, alpha: 0.17).cgColor,
+                           UIColor(white: 1, alpha: 0.0).cgColor]
+        }
         setNeedsLayout()
     }
 
