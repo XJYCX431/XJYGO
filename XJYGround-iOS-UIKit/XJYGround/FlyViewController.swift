@@ -125,6 +125,13 @@ final class FlyViewController: UIViewController {
     private var wasVideoReceiving = false
     private var videoLossAlertShown = false
     private var anomalyMuteUntil = Date.distantPast
+    // 电池过热 / GPS 丢失 / 链路弱 提示状态
+    private var batteryOverheatShown = false
+    private var gpsWasLocked = false
+    private var gpsLostSince: Date?
+    private var gpsLostShown = false
+    private var weakLinkSince: Date?
+    private var weakLinkShown = false
 
     // MARK: - 状态
     private var homeCoord: (Double, Double)?
@@ -886,6 +893,12 @@ final class FlyViewController: UIViewController {
         wasVideoReceiving = false
         videoLossAlertShown = false
         lastBatteryWarnLevel = 0
+        batteryOverheatShown = false
+        gpsWasLocked = false
+        gpsLostSince = nil
+        gpsLostShown = false
+        weakLinkSince = nil
+        weakLinkShown = false
     }
 
     private func disconnectAll() {
@@ -1153,6 +1166,65 @@ final class FlyViewController: UIViewController {
         } else {
             batteryMissingSince = nil
             batteryAbnormalShown = false
+        }
+
+        // 电池过热：BATTERY_STATUS 温度 > 60℃ 提示并播「电池温度过高」；回落到 55℃ 以下后重置
+        if fresh, let temp = t.tempC {
+            if temp > 60.0 {
+                if !batteryOverheatShown && Date() >= anomalyMuteUntil {
+                    batteryOverheatShown = true
+                    showWarning("电池温度过高")
+                    SoundFX.shared.batteryOverheating()
+                    SoundFX.shared.warn()
+                }
+            } else if temp < 55.0 {
+                batteryOverheatShown = false
+            }
+        } else if !fresh {
+            batteryOverheatShown = false
+        }
+
+        // GPS 定位丢失：之前有 3D 定位（fix≥3 且卫星≥6），现在连续 3 秒不满足 → 提示「GPS 信号丢失」
+        if fresh {
+            let locked = (t.fix ?? 0) >= 3 && (t.sats ?? 0) >= 6
+            if locked {
+                gpsWasLocked = true
+                gpsLostSince = nil
+                gpsLostShown = false
+            } else if gpsWasLocked {
+                if gpsLostSince == nil { gpsLostSince = Date() }
+                if !gpsLostShown, let since = gpsLostSince,
+                   Date().timeIntervalSince(since) >= 3.0, Date() >= anomalyMuteUntil {
+                    gpsLostShown = true
+                    showWarning("GPS 信号丢失")
+                    SoundFX.shared.warn()
+                }
+            } else {
+                gpsLostSince = nil
+            }
+        } else {
+            gpsWasLocked = false
+            gpsLostSince = nil
+            gpsLostShown = false
+        }
+
+        // 遥控/蓝牙链路信号弱：RSSI 连续 3 秒低于 -85dBm → 提示「遥控链路信号弱」；回到 -80dBm 以上重置
+        if fresh, let d = dbm {
+            if d < -85 {
+                if weakLinkSince == nil { weakLinkSince = Date() }
+                if !weakLinkShown, let since = weakLinkSince,
+                   Date().timeIntervalSince(since) >= 3.0, Date() >= anomalyMuteUntil {
+                    weakLinkShown = true
+                    showWarning("遥控链路信号弱")
+                    SoundFX.shared.warn()
+                }
+            } else {
+                weakLinkSince = nil
+                if weakLinkShown && d >= -80 { weakLinkShown = false }
+            }
+        } else {
+            weakLinkSince = nil
+            weakLinkShown = false
         }
 
         // 图传信号丢失：之前有图传画面，现在超过 2 秒收不到帧 → 提示并询问是否返航
