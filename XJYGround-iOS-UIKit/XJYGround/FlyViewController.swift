@@ -107,10 +107,17 @@ final class FlyViewController: UIViewController {
     // MARK: - 全屏地图
     private let mapCollapseBtn = UIButton(type: .custom)
 
-    // MARK: - Toast / 拍照闪白
+    // MARK: - Toast / 警告提示条 / 拍照闪白
     private let toastLabel = makeLabel("", size: 13, weight: .semibold)
     private let toastBG = UIView()
     private let flashView = UIView()
+    /// 截图同款提示消息窗：深色半透明底 + 黄色三角感叹号 + 黄色文字（未连接/起飞/返航/低电量）
+    private let warnBanner = UIView()
+    private let warnIcon = UIImageView()
+    private let warnLabel = makeLabel("", size: 15, weight: .medium, color: UIColor(red: 1.0, green: 0.82, blue: 0.16, alpha: 1.0))
+    private var warnHideWork: DispatchWorkItem?
+    /// 低电量提示去重：0 正常 / 1 低电量 / 2 严重低电量（只在等级变化时弹一次）
+    private var lastBatteryWarnLevel = 0
 
     // MARK: - 状态
     private var homeCoord: (Double, Double)?
@@ -452,6 +459,30 @@ final class FlyViewController: UIViewController {
         toastLabel.alpha = 0
         view.addSubview(toastBG)
         view.addSubview(toastLabel)
+
+        // 截图里画圈指向的提示窗：黑灰半透明矩形 + 黄色警告三角 + 黄色文字
+        let warnYellow = UIColor(red: 1.0, green: 0.82, blue: 0.16, alpha: 1.0)
+        warnBanner.backgroundColor = UIColor(white: 0.07, alpha: 0.82)
+        warnBanner.layer.cornerRadius = 3
+        warnBanner.alpha = 0
+        warnBanner.isUserInteractionEnabled = false
+        if #available(iOS 13.0, *) {
+            let cfg = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+            warnIcon.image = UIImage(systemName: "exclamationmark.triangle.fill", withConfiguration: cfg)
+        } else {
+            warnIcon.image = nil
+        }
+        warnIcon.tintColor = warnYellow
+        warnIcon.contentMode = .scaleAspectFit
+        warnIcon.isUserInteractionEnabled = false
+        warnLabel.textColor = warnYellow
+        warnLabel.textAlignment = .left
+        warnLabel.numberOfLines = 1
+        warnLabel.adjustsFontSizeToFitWidth = true
+        warnLabel.minimumScaleFactor = 0.7
+        warnBanner.addSubview(warnIcon)
+        warnBanner.addSubview(warnLabel)
+        view.addSubview(warnBanner)
     }
 
     // MARK: - 布局（以 667×375pt 截图为基准等比缩放，四边按安全区锚定）
@@ -476,6 +507,7 @@ final class FlyViewController: UIViewController {
         flashView.frame = view.bounds
 
         layoutTopBar(w: w, h: h, safeTop: safeTop, safeL: safeL, safeR: safeR, s: s, barH: barH)
+        layoutWarningBanner(w: w, safeL: safeL, safeTop: safeTop, barH: barH, s: s)
         layoutVideoAndMap(w: w, h: h, safeTop: safeTop, safeBottom: safeBottom, barH: barH, s: s)
         layoutLeftRail(w: w, h: h, safeL: safeL, s: s)
         layoutRightRail(w: w, h: h, safeBottom: safeBottom, safeR: safeR, s: s)
@@ -566,6 +598,21 @@ final class FlyViewController: UIViewController {
         for (v, ok) in topVis {
             v.isHidden = !ok
         }
+    }
+
+    /// 警告提示条位置：按截图放在顶栏下方左侧（667×375 基准 x=68, y=74, 高 46pt）
+    private func layoutWarningBanner(w: CGFloat, safeL: CGFloat, safeTop: CGFloat, barH: CGFloat, s: CGFloat) {
+        let x = safeL + 68 * s
+        let y = safeTop + barH + 38 * s
+        let font = UIFont.systemFont(ofSize: 15 * s, weight: .medium)
+        let textW = ((warnLabel.text ?? "") as NSString).size(withAttributes: [.font: font]).width
+        let maxW = max(120 * s, w - x - 16 * s)
+        let bw = min(maxW, max(206 * s, textW + 62 * s))
+        let bh = 46 * s
+        warnBanner.frame = CGRect(x: x, y: y, width: bw, height: bh)
+        warnIcon.frame = CGRect(x: 12 * s, y: (bh - 22 * s) / 2, width: 24 * s, height: 22 * s)
+        warnLabel.font = font
+        warnLabel.frame = CGRect(x: 43 * s, y: 0, width: bw - 55 * s, height: bh)
     }
 
     private func layoutVideoAndMap(w: CGFloat, h: CGFloat, safeTop: CGFloat, safeBottom: CGFloat,
@@ -1033,6 +1080,28 @@ final class FlyViewController: UIViewController {
             battIcon.tintColor = .white
         }
 
+        // 低电量提示条：只在等级变化时弹一次（低电量→严重低电量→恢复正常后可再次触发）
+        var battWarnLevel = 0
+        if fresh {
+            if let s = soc {
+                if s <= prefs.severeSoc { battWarnLevel = 2 }
+                else if s <= prefs.lowSoc { battWarnLevel = 1 }
+            } else if let v = t.vbat {
+                if v < 10.5 { battWarnLevel = 2 }
+                else if v < 11.2 { battWarnLevel = 1 }
+            }
+        }
+        if battWarnLevel != lastBatteryWarnLevel {
+            lastBatteryWarnLevel = battWarnLevel
+            if battWarnLevel == 2 {
+                showWarning("严重低电量，请立即返航")
+                SoundFX.shared.seriousLowBattery()
+            } else if battWarnLevel == 1 {
+                showWarning("低电量，请尽快返航")
+                SoundFX.shared.lowBattery()
+            }
+        }
+
         // 底部大字：D 距返航点
         // 优先用飞控 MSP_COMP_GPS 直接回报的 distanceToHome（真实返航点距离，不依赖 App 自己把首帧当返航点）；
         // 没收到 107 时退回用经纬度估算；已连接但还没 GPS 时显示 0m（不再显示 N/A）
@@ -1178,12 +1247,12 @@ final class FlyViewController: UIViewController {
     @objc private func takeoffTapped() {
         SoundFX.shared.click()
         guard isFresh() else {
-            flashToast("设备未连接：起飞指令未发送")
+            showWarning("飞行器未连接")
             SoundFX.shared.warn()
             return
         }
         guard !telemetry.mspActive else {
-            flashToast("当前是 MSP 转发飞控（INAV 1.7.3）：起飞指令暂未接入 MSP，未发送")
+            showWarning("当前是 MSP 转发飞控：起飞指令暂未接入，未发送")
             SoundFX.shared.warn()
             return
         }
@@ -1200,7 +1269,7 @@ final class FlyViewController: UIViewController {
                 self.telemetry.send(frame)
             }
             SoundFX.shared.takeoff()
-            self.flashToast("已发送起飞指令（ARM + TAKEOFF 3m）")
+            self.showWarning("起飞指令已发送")
         }))
         present(alert, animated: true, completion: nil)
     }
@@ -1208,12 +1277,12 @@ final class FlyViewController: UIViewController {
     @objc private func rthTapped() {
         SoundFX.shared.click()
         guard isFresh() else {
-            flashToast("设备未连接：返航指令未发送")
+            showWarning("飞行器未连接")
             SoundFX.shared.warn()
             return
         }
         guard !telemetry.mspActive else {
-            flashToast("当前是 MSP 转发飞控（INAV 1.7.3）：返航指令暂未接入 MSP，未发送")
+            showWarning("当前是 MSP 转发飞控：返航指令暂未接入，未发送")
             SoundFX.shared.warn()
             return
         }
@@ -1228,7 +1297,7 @@ final class FlyViewController: UIViewController {
             SoundFX.shared.confirm()
             self.telemetry.send(MavlinkCommands.rtl())
             SoundFX.shared.goHome()
-            self.flashToast("已发送返航指令（RTL）")
+            self.showWarning("返航指令已发送")
         }))
         present(alert, animated: true, completion: nil)
     }
@@ -1499,7 +1568,30 @@ final class FlyViewController: UIViewController {
         present(vc, animated: true, completion: nil)
     }
 
-    // MARK: - Toast
+    // MARK: - 提示条 / Toast
+
+    /// 弹出截图同款黄字警告提示条（自动消失；重复调用会重置计时）
+    func showWarning(_ text: String) {
+        guard view.bounds.width > 1 else {
+            flashToast(text)
+            return
+        }
+        warnLabel.text = text
+        view.setNeedsLayout()
+        warnHideWork?.cancel()
+        warnBanner.layer.removeAllAnimations()
+        warnBanner.alpha = 0
+        warnBanner.transform = CGAffineTransform(translationX: -8 * max(0.4, view.bounds.width / 667.0), y: 0)
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut], animations: {
+            self.warnBanner.alpha = 1
+            self.warnBanner.transform = .identity
+        }, completion: nil)
+        let work = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.25, animations: { self?.warnBanner.alpha = 0 }, completion: nil)
+        }
+        warnHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8, execute: work)
+    }
 
     func flashToast(_ text: String) {
         let w = view.bounds.width

@@ -19,6 +19,10 @@ final class VideoReceiver: ObservableObject {
     @Published var bitrateHistory: [Int] = []
     @Published var frameWidth = 0
     @Published var frameHeight = 0
+    /// 实测图传延迟（ms）：从一帧的首个 UDP 分片到齐到整帧拼完的耗时，不是模拟值
+    @Published var latencyMs: Double?
+    /// 最近 24 帧的实测延迟样本（波形图用）
+    @Published var latencyHistory: [Double] = []
 
     var onModeDetected: ((StreamMode) -> Void)?
 
@@ -32,12 +36,16 @@ final class VideoReceiver: ObservableObject {
     private var hnFrameId: UInt8?
     private var hnBuffer = [UInt8]()
     private var hnExpect = -1
+    private var hnFrameStart: TimeInterval = 0
 
     // 杰理拼帧状态
     private var jlFid: UInt32?
     private var jlTotal = 0
     private var jlAcc = 0
     private var jlBuffer = [UInt8]()
+    private var jlFrameStart: TimeInterval = 0
+    /// 最后一次收到完整帧的时间（用于判断图传是否还在出画面）
+    private var lastFrameAt: TimeInterval = 0
 
     // FPS 统计
     private var fpsWindowStart = Date().timeIntervalSince1970
@@ -51,6 +59,11 @@ final class VideoReceiver: ObservableObject {
         queue.async { [weak self] in
             self?.startLocked()
         }
+    }
+
+    /// 图传是否正在出画面（最近 2 秒内收到过完整帧）
+    var isReceiving: Bool {
+        return lastFrameAt > 0 && Date().timeIntervalSince1970 - lastFrameAt < 2.0
     }
 
     /// 幂等启动：已经在监听（例如主界面已经开过图传）时不再重复重建 UDP 端口，
@@ -110,6 +123,8 @@ final class VideoReceiver: ObservableObject {
             self?.frameCount = 0
             self?.frameSizeText = "--"
             self?.frame = nil
+            self?.latencyMs = nil
+            self?.latencyHistory = []
         }
     }
 
@@ -132,10 +147,13 @@ final class VideoReceiver: ObservableObject {
         hnFrameId = nil
         hnBuffer.removeAll(keepingCapacity: true)
         hnExpect = -1
+        hnFrameStart = 0
+        lastFrameAt = 0
         jlFid = nil
         jlTotal = 0
         jlAcc = 0
         jlBuffer.removeAll(keepingCapacity: true)
+        jlFrameStart = 0
     }
 
     private func makeSource(fd: Int32, handler: @escaping ([UInt8]) -> Void) -> DispatchSourceRead {
@@ -175,6 +193,7 @@ final class VideoReceiver: ObservableObject {
         if seq == 0 {
             hnFrameId = fid
             hnExpect = 0
+            hnFrameStart = Date().timeIntervalSince1970
             hnBuffer.removeAll(keepingCapacity: true)
             hnBuffer.reserveCapacity(600_000)
         } else {
@@ -199,10 +218,13 @@ final class VideoReceiver: ObservableObject {
 
         if hnExpect + 1 == total {
             let jpeg = hnBuffer
+            let start = hnFrameStart
             hnFrameId = nil
             hnExpect = -1
+            hnFrameStart = 0
             hnBuffer.removeAll(keepingCapacity: true)
-            emit(jpeg, mode: .hn)
+            let ms = start > 0 ? max(0, (Date().timeIntervalSince1970 - start) * 1000.0) : nil
+            emit(jpeg, mode: .hn, measuredLatencyMs: ms)
         }
     }
 
@@ -229,6 +251,7 @@ final class VideoReceiver: ObservableObject {
                     jlFid = fid
                     jlTotal = total
                     jlAcc = 0
+                    jlFrameStart = Date().timeIntervalSince1970
                     jlBuffer = [UInt8](repeating: 0, count: total)
                 }
                 let start = pos + 15
@@ -236,11 +259,14 @@ final class VideoReceiver: ObservableObject {
                 jlAcc += payloadLen
                 if jlAcc >= total {
                     let jpeg = jlBuffer
+                    let start = jlFrameStart
                     jlFid = nil
                     jlTotal = 0
                     jlAcc = 0
+                    jlFrameStart = 0
                     jlBuffer.removeAll(keepingCapacity: true)
-                    emit(jpeg, mode: .jl)
+                    let ms = start > 0 ? max(0, (Date().timeIntervalSince1970 - start) * 1000.0) : nil
+                    emit(jpeg, mode: .jl, measuredLatencyMs: ms)
                 }
             }
             pos = recEnd
@@ -257,7 +283,7 @@ final class VideoReceiver: ObservableObject {
 
     // MARK: - 输出
 
-    private func emit(_ jpeg: [UInt8], mode newMode: StreamMode) {
+    private func emit(_ jpeg: [UInt8], mode newMode: StreamMode, measuredLatencyMs: Double? = nil) {
         // 只接受 JPEG 头，避免把杂包当图像
         guard jpeg.count > 4, jpeg[0] == 0xFF, jpeg[1] == 0xD8 else { return }
 
@@ -267,6 +293,8 @@ final class VideoReceiver: ObservableObject {
 
         fpsWindowCount += 1
         let now = Date().timeIntervalSince1970
+        lastFrameAt = now
+        let clampedLatency = measuredLatencyMs.map { max(0, min(2000, $0)) }
         if now - fpsWindowStart >= 1.0 {
             lastFPS = Int(Double(fpsWindowCount) / max(0.2, now - fpsWindowStart))
             fpsWindowStart = now
@@ -310,6 +338,13 @@ final class VideoReceiver: ObservableObject {
                 self.mode = newMode
             }
             self.fps = newFPS
+            if let ms = clampedLatency {
+                self.latencyMs = ms
+                self.latencyHistory.append(ms)
+                if self.latencyHistory.count > 24 {
+                    self.latencyHistory.removeFirst(self.latencyHistory.count - 24)
+                }
+            }
             self.statusText = "图传正常 · \(newMode.shortName) · \(newFPS) fps"
             if modeChanged {
                 self.onModeDetected?(newMode)

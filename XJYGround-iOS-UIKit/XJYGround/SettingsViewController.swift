@@ -207,11 +207,15 @@ final class GeneralSettingsPageView: UIView {
 }
 
 
-// MARK: - 模拟信道干扰图（手机侧模拟 13~20 信道噪声）
+// MARK: - 图传延迟波段图（只用真实收帧耗时，不模拟数据）
 
-final class NoiseChartView: UIView {
-    var levels: [Double] = [] { didSet { setNeedsDisplay() } }
-    var currentIndex: Int = 3 { didSet { setNeedsDisplay() } }
+final class LatencyWaveChartView: UIView {
+    /// 最近 24 帧的实测延迟（ms），由 VideoReceiver 按真实收帧时间统计
+    var samples: [Double] = [] { didSet { setNeedsDisplay() } }
+    /// 图传最近 2 秒是否正在收帧
+    var isReceiving: Bool = false { didSet { setNeedsDisplay() } }
+    private let capacity = 24
+    private let maxMs: CGFloat = 240
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -222,52 +226,108 @@ final class NoiseChartView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    private func color(for ms: Double) -> UIColor {
+        if ms < 100 { return UIColor(red: 0.45, green: 0.90, blue: 0.20, alpha: 1) }
+        if ms <= 200 { return UIColor(red: 1.0, green: 0.80, blue: 0.0, alpha: 1) }
+        return UIColor(red: 0.92, green: 0.24, blue: 0.23, alpha: 1)
+    }
+
     override func draw(_ rect: CGRect) {
-        guard !levels.isEmpty, bounds.width > 1, bounds.height > 1 else { return }
+        guard let ctx = UIGraphicsGetCurrentContext(), bounds.width > 1, bounds.height > 1 else { return }
         let w = bounds.width
-        let h = bounds.height
-        let inset: CGFloat = 15
+        let inset: CGFloat = 4
         let plotW = max(1, w - inset * 2)
-        let barW: CGFloat = 7
-        let n = levels.count
-        for i in 0..<n {
-            let v = max(-100.0, min(-60.0, levels[i]))
-            let norm = CGFloat((v + 100.0) / 40.0)
-            let barH = max(2, norm * h)
-            let cx = inset + (n == 1 ? 0 : CGFloat(i) * plotW / CGFloat(n - 1))
-            let r = CGRect(x: cx - barW / 2, y: h - barH, width: barW, height: barH)
-            let path = UIBezierPath(roundedRect: r, cornerRadius: barW / 2)
-            let color: UIColor
-            if i == currentIndex {
-                color = SettingsStyle.blue
-            } else if v > -78.0 {
-                color = UIColor(red: 0.92, green: 0.24, blue: 0.23, alpha: 1)
-            } else {
-                color = UIColor(red: 0.45, green: 0.90, blue: 0.20, alpha: 1)
-            }
-            color.withAlphaComponent(0.92).setFill()
-            path.fill()
+
+        // 背景横向刻度线（0 / 60 / 120 / 180 / 240 ms）
+        ctx.setStrokeColor(UIColor(white: 1, alpha: 0.10).cgColor)
+        ctx.setLineWidth(1)
+        for i in 0...4 {
+            let y = bounds.height - CGFloat(i) / 4.0 * bounds.height
+            ctx.move(to: CGPoint(x: inset, y: y))
+            ctx.addLine(to: CGPoint(x: w - inset, y: y))
         }
+        ctx.strokePath()
+
+        let visible = Array(samples.suffix(capacity))
+        guard isReceiving, !visible.isEmpty else {
+            let text = "等待图传画面…"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: Theme.text(12, .regular),
+                .foregroundColor: UIColor(white: 1, alpha: 0.48)
+            ]
+            let size = (text as NSString).size(withAttributes: attrs)
+            (text as NSString).draw(at: CGPoint(x: (w - size.width) / 2, y: (bounds.height - size.height) / 2),
+                                    withAttributes: attrs)
+            return
+        }
+
+        let step = plotW / CGFloat(max(1, capacity - 1))
+        let startSlot = capacity - visible.count
+        var pts: [CGPoint] = []
+        for (i, ms) in visible.enumerated() {
+            let v = max(0, min(Double(maxMs), ms))
+            let x = inset + CGFloat(startSlot + i) * step
+            let y = bounds.height - CGFloat(v) / maxMs * bounds.height
+            pts.append(CGPoint(x: x, y: y))
+        }
+
+        // 波段曲线：相邻点用二次贝塞尔平滑连接
+        let line = UIBezierPath()
+        if pts.count == 1 {
+            line.move(to: pts[0])
+            line.addLine(to: CGPoint(x: pts[0].x + 0.1, y: pts[0].y))
+        } else {
+            line.move(to: pts[0])
+            for i in 1..<pts.count {
+                let prev = pts[i - 1]
+                let cur = pts[i]
+                let mid = CGPoint(x: (prev.x + cur.x) / 2, y: (prev.y + cur.y) / 2)
+                line.addQuadCurve(to: mid, controlPoint: prev)
+            }
+            line.addQuadCurve(to: pts[pts.count - 1], controlPoint: pts[pts.count - 1])
+        }
+
+        // 曲线下方填充淡蓝，形成波段感
+        let area = line.copy() as! UIBezierPath
+        area.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: bounds.height))
+        area.addLine(to: CGPoint(x: pts[0].x, y: bounds.height))
+        area.close()
+        SettingsStyle.blue.withAlphaComponent(0.20).setFill()
+        area.fill()
+
+        SettingsStyle.blue.setStroke()
+        line.lineWidth = 2.0
+        line.lineJoinStyle = .round
+        line.lineCapStyle = .round
+        line.stroke()
+
+        // 最新一帧的圆点按当前延迟着色：绿=较低，黄=一般，红=较高
+        let latest = visible[visible.count - 1]
+        let dot = UIBezierPath(ovalIn: CGRect(x: pts[pts.count - 1].x - 3.6, y: pts[pts.count - 1].y - 3.6,
+                                              width: 7.2, height: 7.2))
+        color(for: latest).setFill()
+        dot.fill()
     }
 }
 
-// MARK: - 图传设置页（截图 2）
+// MARK: - 图传设置页（截图 2 布局；下方改为真实图传延迟波段图）
 
 final class RelaySettingsPageView: UIView {
     private let modeTitle = makeLabel("信道模式", size: 16, color: .white)
     private let autoButton = UIButton(type: .system)
     private let customButton = UIButton(type: .system)
     private let div1 = UIView()
+    private let latencyValue = makeLabel("当前延迟 N/A", size: 12.5, color: SettingsStyle.softWhite)
     private let noiseTitle = UILabel()
     private let dbmLabel = UILabel()
-    private let noiseChart = NoiseChartView(frame: .zero)
+    private let noiseChart = LatencyWaveChartView(frame: .zero)
     private var yTicks: [UILabel] = []
     private var xTicks: [UILabel] = []
     private let legendBars: [UIView] = [UIView(), UIView(), UIView()]
     private let legendLabels: [UILabel] = [
-        makeLabel("当前信道", size: 12.5, color: .white),
-        makeLabel("信道干扰较少", size: 12.5, color: .white),
-        makeLabel("信道干扰较多", size: 12.5, color: .white),
+        makeLabel("当前延迟", size: 12.5, color: .white),
+        makeLabel("延迟较低 <100ms", size: 12.5, color: .white),
+        makeLabel("延迟较高 >200ms", size: 12.5, color: .white),
     ]
     private let div2 = UIView()
     private var targets: [ClosureTarget] = []
@@ -290,30 +350,30 @@ final class RelaySettingsPageView: UIView {
         div1.backgroundColor = SettingsStyle.divider
         addSubview(div1)
 
+        latencyValue.textAlignment = .right
+        addSubview(latencyValue)
+
         noiseTitle.numberOfLines = 2
         noiseTitle.textAlignment = .center
         noiseTitle.textColor = .white
-        noiseTitle.text = "噪\n声"
+        noiseTitle.text = "延\n迟"
         addSubview(noiseTitle)
 
-        dbmLabel.text = "(dBm)"
+        dbmLabel.text = "(ms)"
         dbmLabel.textColor = .white
         dbmLabel.textAlignment = .center
         addSubview(dbmLabel)
 
-        // FYD 图传读不到信道，这里按手机侧模拟扫到的 13~20 信道噪声显示干扰图
-        noiseChart.levels = [-68.5, -79.0, -88.5, -92.0, -76.5, -63.5, -84.0, -90.5]
-        noiseChart.currentIndex = 3 // 模拟当前信道 16
         addSubview(noiseChart)
 
-        for t in ["-60", "-70", "-80", "-90", "-100"] {
+        for t in ["240", "180", "120", "60", "0"] {
             let l = makeLabel(t, size: 12.5, color: .white)
             l.textAlignment = .right
             yTicks.append(l)
             addSubview(l)
         }
-        for i in 13...20 {
-            let l = makeLabel("\(i)", size: 13.5, color: .white)
+        for t in ["-24s", "-20s", "-16s", "-12s", "-8s", "-4s", "现在"] {
+            let l = makeLabel(t, size: 10.5, color: .white)
             l.textAlignment = .center
             xTicks.append(l)
             addSubview(l)
@@ -334,7 +394,27 @@ final class RelaySettingsPageView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func refresh() { /* 图传信道数据 FYD 协议未提供，界面按截图显示 */ }
+    /// 每秒刷新：读取 VideoReceiver 按真实收帧耗时统计的延迟，不填任何模拟信道数据
+    func refresh(video: VideoReceiver) {
+        let receiving = video.isReceiving
+        noiseChart.samples = Array(video.latencyHistory.suffix(24))
+        noiseChart.isReceiving = receiving
+        if receiving, let ms = video.latencyMs {
+            latencyValue.text = String(format: "当前延迟 %.0f ms", ms)
+            let c: UIColor
+            if ms < 100 {
+                c = UIColor(red: 0.45, green: 0.90, blue: 0.20, alpha: 1)
+            } else if ms <= 200 {
+                c = UIColor(red: 1.0, green: 0.80, blue: 0.0, alpha: 1)
+            } else {
+                c = UIColor(red: 0.92, green: 0.24, blue: 0.23, alpha: 1)
+            }
+            latencyValue.textColor = c
+        } else {
+            latencyValue.text = "当前延迟 N/A"
+            latencyValue.textColor = SettingsStyle.softWhite
+        }
+    }
 
     private func setSelected(_ custom: Bool) {
         let sel = SettingsStyle.blue
@@ -379,6 +459,9 @@ final class RelaySettingsPageView: UIView {
 
         div1.frame = CGRect(x: padL, y: 111.5 * s, width: w - padL - 22 * s, height: 1)
 
+        latencyValue.font = Theme.text(12.5 * s, .regular)
+        latencyValue.frame = CGRect(x: w - 22 * s - 210 * s, y: 120 * s, width: 210 * s, height: 20 * s)
+
         noiseTitle.font = Theme.text(13 * s, .regular)
         noiseTitle.frame = CGRect(x: 12 * s, y: 136 * s, width: 22 * s, height: 44 * s)
         dbmLabel.font = Theme.text(12 * s, .regular)
@@ -393,20 +476,21 @@ final class RelaySettingsPageView: UIView {
             l.font = Theme.text(12.5 * s, .regular)
             l.frame = CGRect(x: 38 * s, y: (tickYs[i] - 8) * s, width: 38 * s, height: 16 * s)
         }
-        let startX: CGFloat = 110
-        let stepX: CGFloat = 41.05
+        let startX: CGFloat = 99
+        let endX: CGFloat = 404
+        let stepX: CGFloat = xTicks.count > 1 ? (endX - startX) / CGFloat(xTicks.count - 1) : 0
         for (i, l) in xTicks.enumerated() {
-            l.font = Theme.text(13.5 * s, .regular)
+            l.font = Theme.text(10.5 * s, .regular)
             let cx = (startX + CGFloat(i) * stepX) * s
-            l.frame = CGRect(x: cx - 13 * s, y: 223 * s, width: 26 * s, height: 18 * s)
+            l.frame = CGRect(x: cx - 18 * s, y: 223 * s, width: 36 * s, height: 18 * s)
         }
 
         let barXs: [CGFloat] = [45, 180, 319]
         let labelOffsets: [CGFloat] = [10, 10, 10]
         for i in 0..<3 {
             legendBars[i].frame = CGRect(x: barXs[i] * s, y: 258 * s, width: 1.6 * s, height: 7.5 * s)
-            legendLabels[i].font = Theme.text(12.5 * s, .regular)
-            legendLabels[i].frame = CGRect(x: (barXs[i] + labelOffsets[i]) * s, y: 254 * s, width: 120 * s, height: 18 * s)
+            legendLabels[i].font = Theme.text(11.5 * s, .regular)
+            legendLabels[i].frame = CGRect(x: (barXs[i] + labelOffsets[i]) * s, y: 254 * s, width: 140 * s, height: 18 * s)
         }
         div2.frame = CGRect(x: padL, y: 297 * s, width: w - padL - 22 * s, height: 1)
     }
@@ -882,7 +966,7 @@ final class SettingsViewController: UIViewController {
         case 3:
             let p = RelaySettingsPageView(frame: .zero)
             p.onModeUnavailable = { [weak self] name in
-                self?.showInfoAlert(title: "图传信道", message: "当前 FYD 图传协议没有信道切换接口，「\(name)」无法实际生效，这里仅按截图复刻显示。")
+                self?.showInfoAlert(title: "图传信道", message: "当前 FYD 图传只提供视频流，没有信道切换接口，「\(name)」无法实际生效。下方显示的是按真实收帧耗时实测的图传延迟波形，不再使用模拟信道数据。")
             }
             relayPage = p
             setPageView(p)
@@ -1186,7 +1270,7 @@ final class SettingsViewController: UIViewController {
         let t = telemetry.telemetry
 
         generalPage?.refresh()
-        relayPage?.refresh()
+        relayPage?.refresh(video: video)
         batteryPage?.refresh(telemetry: t)
 
         set("tel", telemetry.statusText)
