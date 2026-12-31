@@ -118,6 +118,13 @@ final class FlyViewController: UIViewController {
     private var warnHideWork: DispatchWorkItem?
     /// 低电量提示去重：0 正常 / 1 低电量 / 2 严重低电量（只在等级变化时弹一次）
     private var lastBatteryWarnLevel = 0
+    // MARK: - 异常检测状态（蓝牙失联 / 电池异常 / 图传丢失）
+    private var wasTelemetryFresh = false
+    private var batteryMissingSince: Date?
+    private var batteryAbnormalShown = false
+    private var wasVideoReceiving = false
+    private var videoLossAlertShown = false
+    private var anomalyMuteUntil = Date.distantPast
 
     // MARK: - 状态
     private var homeCoord: (Double, Double)?
@@ -859,6 +866,7 @@ final class FlyViewController: UIViewController {
     private func reconnect(host newHost: String) {
         fydHost = newHost
         prefs.fydHost = newHost
+        resetAnomalyState(mute: 3.0)
         telemetry.stop()
         video.stop()
         fyd.stop()
@@ -870,7 +878,18 @@ final class FlyViewController: UIViewController {
         }
     }
 
+    private func resetAnomalyState(mute: TimeInterval) {
+        anomalyMuteUntil = Date().addingTimeInterval(mute)
+        wasTelemetryFresh = false
+        batteryMissingSince = nil
+        batteryAbnormalShown = false
+        wasVideoReceiving = false
+        videoLossAlertShown = false
+        lastBatteryWarnLevel = 0
+    }
+
     private func disconnectAll() {
+        resetAnomalyState(mute: 3.0)
         if fyd.recording { fyd.toggleRecording() }
         if recorder.isRecording {
             recorder.stop { [weak self] _, msg in
@@ -955,6 +974,18 @@ final class FlyViewController: UIViewController {
 
     private func applyTelemetry(_ t: Telemetry) {
         let fresh = isFresh()
+
+        // 蓝牙遥测断开：之前连上过，现在收不到新帧或 BLE 已断 → 「信号丢失，已触发失控保护」
+        if fresh {
+            wasTelemetryFresh = true
+        } else if wasTelemetryFresh {
+            wasTelemetryFresh = false
+            if Date() >= anomalyMuteUntil {
+                showWarning("信号丢失，已触发失控保护")
+                SoundFX.shared.failsafe()
+                SoundFX.shared.warn()
+            }
+        }
 
         // 解锁瞬间把当前位置记为返航点（INAV 也是解锁时定 Home），修正「App 连上时飞机已经飞走导致 D 恒为 0」
         if fresh, let armed = t.armed {
@@ -1099,6 +1130,41 @@ final class FlyViewController: UIViewController {
             } else if battWarnLevel == 1 {
                 showWarning("低电量，请尽快返航")
                 SoundFX.shared.lowBattery()
+            }
+        }
+
+        // 电池异常：遥测已连上但连续 3 秒读不到电池信息（电量/电压/电芯都没有）→ 弹提示 + 播「电池异常」
+        if fresh {
+            let hasBatteryInfo = (t.soc != nil)
+                || ((t.vbat ?? 0) > 0.1)
+                || ((t.cells?.contains(where: { $0 > 0.1 })) ?? false)
+            if hasBatteryInfo {
+                batteryMissingSince = nil
+                batteryAbnormalShown = false
+            } else if Date() >= anomalyMuteUntil {
+                if batteryMissingSince == nil { batteryMissingSince = Date() }
+                if !batteryAbnormalShown, let since = batteryMissingSince,
+                   Date().timeIntervalSince(since) >= 3.0 {
+                    batteryAbnormalShown = true
+                    showWarning("电池异常")
+                    SoundFX.shared.batteryError()
+                }
+            }
+        } else {
+            batteryMissingSince = nil
+            batteryAbnormalShown = false
+        }
+
+        // 图传信号丢失：之前有图传画面，现在超过 2 秒收不到帧 → 提示并询问是否返航
+        let videoReceiving = video.isReceiving
+        if videoReceiving {
+            wasVideoReceiving = true
+            videoLossAlertShown = false
+        } else if wasVideoReceiving && Date() >= anomalyMuteUntil {
+            wasVideoReceiving = false
+            if !videoLossAlertShown {
+                videoLossAlertShown = true
+                handleVideoSignalLost()
             }
         }
 
@@ -1293,11 +1359,42 @@ final class FlyViewController: UIViewController {
         )
         alert.addAction(UIAlertAction(title: "取消", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction(title: "确认返航", style: .destructive, handler: { [weak self] _ in
-            guard let self = self else { return }
-            SoundFX.shared.confirm()
-            self.telemetry.send(MavlinkCommands.rtl())
-            SoundFX.shared.goHome()
-            self.showWarning("返航指令已发送")
+            self?.performRTL()
+        }))
+        present(alert, animated: true, completion: nil)
+    }
+
+    /// 真正下发返航指令（用于确认返航 / 无图传信号弹窗选择返航）
+    private func performRTL() {
+        guard isFresh() else {
+            showWarning("飞行器未连接")
+            SoundFX.shared.warn()
+            return
+        }
+        guard !telemetry.mspActive else {
+            showWarning("当前是 MSP 转发飞控：返航指令暂未接入，未发送")
+            SoundFX.shared.warn()
+            return
+        }
+        SoundFX.shared.confirm()
+        telemetry.send(MavlinkCommands.rtl())
+        SoundFX.shared.goHome()
+        showWarning("返航指令已发送")
+    }
+
+    /// 图传信号消失：提示「无图传信号，是否返航？」并弹出返航确认
+    private func handleVideoSignalLost() {
+        SoundFX.shared.noSignal()
+        showWarning("无图传信号，是否返航？")
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(
+            title: "无图传信号",
+            message: "图传信号已消失，是否立即返航？",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "暂不返航", style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: "返航", style: .destructive, handler: { [weak self] _ in
+            self?.performRTL()
         }))
         present(alert, animated: true, completion: nil)
     }
